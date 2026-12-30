@@ -100,7 +100,7 @@ Want to run it yourself? See [Developing Inkfold](docs/DEVELOPING.md).
 
 ## Status
 
-Shipped.
+Shipped. Teehee
 
 ## Credits / License
 
