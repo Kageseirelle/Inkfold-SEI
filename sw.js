@@ -1,5 +1,5 @@
 // Inkfold service worker — makes the whole app work offline.
-const VERSION = 'inkfold-v1.7.1-themes-family-shelf9';
+const VERSION = 'inkfold-v2.0';
 const SOUNDS = 'inkfold-sounds';
 const SHELL = [
   './', './index.html', './styles.css', './manifest.webmanifest',

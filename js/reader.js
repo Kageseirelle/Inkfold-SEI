@@ -107,7 +107,8 @@ export async function openReader() {
 }
 
 export function closeReader() {
-  if (!R) return;
+  if (!R || closeReader.busy) return;
+  if (closeReader.animate) { const f = closeReader.animate; closeReader.animate = null; closeReader.busy = true; return f(R.root, () => { closeReader.busy = false; closeReader(); }); }
   saveSpot();
   R.listeners.forEach(([t, ev, fn, o]) => t.removeEventListener(ev, fn, o));
   const root = R.root; R = null;

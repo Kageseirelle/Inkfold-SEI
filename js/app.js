@@ -26,7 +26,7 @@ import * as sync from './sync.js';
 import { loadLib, LIBS } from './libs.js';
 import { ICONS, icon, MARK, $, $$, esc, num, el, debounce, ago, haptic, toast, errorToast, closePop, popOpen, popover, menu, sheets, sheet, confirmSheet, pickFiles } from './ui.js';
 
-const VERSION = '1.7.1';
+const VERSION = '2.0';
 
 document.addEventListener('keydown', e => {
   if (e.key === 'Escape') {
@@ -146,15 +146,16 @@ async function renderLibrary() {
       const words = books.reduce((n, x) => n + x.st.words, 0);
       return `<section class="series-block">
         <div class="series-head"><span class="series-ic">${icon('stack')}</span><div class="sh-text"><span class="eyebrow">Series</span><h2>${esc(sr.title)}</h2><span class="tnum">${books.length} book${books.length === 1 ? '' : 's'} · ${num(words)} words · shared characters, places and lore</span></div><button class="btn btn-quiet btn-sm" data-series="${sr.id}">${icon('edit')}<span class="hide-narrow">Manage</span></button></div>
-        <div class="bookshelf">${books.map(x => spineHtml(x.p, x.st)).join('')}
-          <button class="spine add" data-series-add="${sr.id}" aria-label="Add a book to ${esc(sr.title)}">${icon('plus')}</button></div>
+        <div class="bookcase">${tapeHtml('', sr.title, true)}<div class="bookshelf">${books.map(x => spineHtml(x.p, x.st)).join('')}
+          <button class="spine add" data-series-add="${sr.id}" aria-label="Add a book to ${esc(sr.title)}">${icon('plus')}</button></div></div>
       </section>`;
     }).join('')}
-    ${seriesList.length ? `<div class="shelf-label"><span class="eyebrow">Standalone books</span></div>` : ''}
-    <section class="bookshelf">
-      ${projects.map((p, i) => ({ p, st: pstats[i] })).filter(x => !x.p.seriesId || !seriesList.some(sr => sr.id === x.p.seriesId)).map(x => spineHtml(x.p, x.st)).join('')}
-      <button class="spine add" data-act="new" aria-label="New project">${icon('plus')}</button>
-    </section>
+    ${[{ id: '', name: settings.mainShelf || 'My books' }, ...(settings.shelves || [])].map(sh => {
+      const own = projects.map((p, i) => ({ p, st: pstats[i] })).filter(x => !seriesList.some(sr => sr.id === x.p.seriesId))
+        .filter(x => (settings.shelves || []).some(o => o.id === x.p.shelfId) ? x.p.shelfId === sh.id : sh.id === '');
+      return `<div class="bookcase">${tapeHtml(sh.id, sh.name)}<section class="bookshelf" data-shelf="${sh.id}">${own.map(x => spineHtml(x.p, x.st)).join('')}
+        ${sh.id ? '' : `<button class="spine add" data-act="new" aria-label="New project">${icon('plus')}</button>`}</section></div>`;
+    }).join('')}
     <footer class="lib-foot"><span>${icon('shield')}Private and offline. Your writing never leaves this device unless you sync or export it.</span><span>Inkfold ${VERSION}</span></footer>
   </div>`;
 
@@ -193,7 +194,11 @@ async function renderLibrary() {
 }
 
 // ---------- Bookshelf ----------
-function spineHtml(p, st) {
+function spineHtml(p, st, asSpine) {
+  if (!asSpine && settings.shelfView === 'covers') {
+    const tmp = document.createElement('div'); tmp.innerHTML = coverHtml(p, st);
+    return `<button class="spine face" data-book="${p.id}" style="--h:195px" aria-label="${esc(p.title)}" title="${esc(p.title)}">${tmp.querySelector('.cover').outerHTML}</button>`;
+  }
   const c = COVERS[p.cover % COVERS.length] || COVERS[0];
   const h = 190 + [...p.id].reduce((n, ch) => n + ch.charCodeAt(0), 0) % 40;
   const w = Math.min(68, 40 + Math.round(st.words / 3000));
@@ -203,7 +208,10 @@ function spineHtml(p, st) {
 }
 function makeBook(spine, p, st) {
   const tmp = document.createElement('div'); tmp.innerHTML = coverHtml(p, st);
-  const book = book3d(spine, tmp.querySelector('.cover'), (COVERS[p.cover % COVERS.length] || COVERS[0]).bg);
+  let edge = null;
+  if (spine.classList.contains('face')) { const h = document.createElement('div'); h.style.cssText = 'position:absolute;visibility:hidden'; h.innerHTML = spineHtml(p, st, true); document.body.appendChild(h); edge = h.firstElementChild; }
+  const book = book3d(spine, tmp.querySelector('.cover'), (COVERS[p.cover % COVERS.length] || COVERS[0]).bg, edge);
+  edge?.parentNode.remove();
   const tint = c => book.style.setProperty('--inner', `color-mix(in srgb, ${c} 75%, #fff)`);
   tint((COVERS[p.cover % COVERS.length] || COVERS[0]).bg);
   if (p.coverImage) { const img = new Image(); img.onload = () => { const x = Object.assign(document.createElement('canvas'), { width: 1, height: 1 }).getContext('2d'); x.drawImage(img, 0, 0, 1, 1); const [r, g, b] = x.getImageData(0, 0, 1, 1).data; tint(`rgb(${r},${g},${b})`); }; img.src = p.coverImage; }
@@ -287,25 +295,52 @@ function pullBook(spine, p, st) {
     if (x === 'edit') { if (calm()) { shut(); return openProject(p.id); } busy = true; return openEditor(); }
     if (busy) return; busy = true;
     const box = slot.getBoundingClientRect(); shut();
-    let st2;
-    if (!calm() && !(p.enc && !sec.isUnlocked(p.id))) { st2 = stage(book); st2.style.zIndex = 1000; st2.classList.add('veil'); Object.assign(book.style, { position: 'absolute', left: box.left + 'px', top: box.top + 'px' }); }
-    await openProject(p.id);
-    if (state.project?.id !== p.id || $('#workspace').hidden) return st2?.remove();
-    await openReader();
-    if (st2) {
-      st2.style.perspective = 'none';
-      await swing(book, true, null, true);
-      const r = book.getBoundingClientRect(), flat = st2.appendChild(document.createElement('div'));
-      flat.className = 'flipper';
-      flat.style.cssText = `left:${r.left}px;top:${r.top}px;width:${r.width}px;height:${r.height}px`;
-      await Promise.all(Array.from({ length: 7 }, (_, i) => {
-        const leaf = flat.appendChild(Object.assign(document.createElement('div'), { className: 'leaf' }));
-        return leaf.animate([{ transform: 'scaleX(1)' }, { transform: 'scaleX(0)', filter: 'brightness(.86)' }, { transform: 'scaleX(-1)' }], { duration: 480, delay: i * 140, easing: 'ease-in-out', fill: 'forwards' }).finished;
-      }));
-      await st2.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 500, fill: 'forwards' }).finished; st2.remove();
+    if (calm() || (p.enc && !sec.isUnlocked(p.id))) {
+      await openProject(p.id);
+      if (state.project?.id !== p.id || $('#workspace').hidden) return;
+      await openReader();
+      const watch = new MutationObserver(() => { if (!document.body.classList.contains('reading')) { watch.disconnect(); goLibrary(); } });
+      return watch.observe(document.body, { attributes: true, attributeFilter: ['class'] });
     }
-    const watch = new MutationObserver(() => { if (!document.body.classList.contains('reading')) { watch.disconnect(); goLibrary(); } });
-    watch.observe(document.body, { attributes: true, attributeFilter: ['class'] });
+    const st2 = stage(book); st2.classList.add('veil'); st2.style.perspective = 'none';
+    Object.assign(book.style, { position: 'absolute', left: box.left + 'px', top: box.top + 'px' });
+    document.body.classList.add('previewing', 'rd-wait');
+    await openProject(p.id);
+    if (state.project?.id !== p.id) { st2.remove(); return document.body.classList.remove('previewing', 'rd-wait'); }
+    await openReader();
+    const rd = $('.rd');
+    await swing(book, true, null, true);
+    const r = book.getBoundingClientRect(), flat = st2.appendChild(document.createElement('div'));
+    flat.className = 'flipper';
+    flat.style.cssText = `left:${r.left}px;top:${r.top}px;width:${r.width}px;height:${r.height}px`;
+    await Promise.all(Array.from({ length: 6 }, (_, i) => {
+      const leaf = flat.appendChild(Object.assign(document.createElement('div'), { className: 'leaf' }));
+      return leaf.animate([{ transform: 'scaleX(1)' }, { transform: 'scaleX(0)', filter: 'brightness(.86)' }, { transform: 'scaleX(-1)' }], { duration: 440, delay: i * 120, easing: 'ease-in-out', fill: 'forwards' }).finished;
+    }));
+    // the page you left off on appears inside the book, then fills the screen
+    rd.classList.add('booked'); rd.style.transform = over(r);
+    document.body.classList.remove('rd-wait'); flat.remove();
+    await new Promise(done => setTimeout(done, 450));
+    await rd.animate([{ transform: over(r) }, { transform: 'none' }], { duration: 750, easing: EASE, fill: 'forwards' }).finished;
+    rd.style.transform = ''; rd.getAnimations().forEach(a => a.cancel()); st2.remove();
+    closeReader.animate = async (root, finish) => {
+      const back = stage(book); back.classList.add('veil'); back.style.perspective = 'none'; back.style.zIndex = 60;
+      Object.assign(book.style, { position: 'absolute', left: (innerWidth - parseFloat(book.style.width)) / 2 + 'px', top: (innerHeight - parseFloat(book.style.height)) / 2 + 'px' });
+      const page = book.getBoundingClientRect();
+      const inner = book.querySelector('.b3-front'); inner.getAnimations().forEach(a => a.cancel());
+      book.classList.add('open', 'no-page'); inner.classList.add('inside'); inner.animate([{ transform: 'scaleX(-1)' }], { duration: 1, fill: 'forwards' });
+      root.classList.add('booked');
+      await root.animate([{ transform: 'none' }, { transform: over(page) }], { duration: 800, easing: EASE, fill: 'forwards' }).finished;
+      book.classList.remove('no-page'); back.style.zIndex = 1000; root.style.visibility = 'hidden';
+      await inner.animate([{ transform: 'scaleX(-1)' }, { transform: 'scaleX(0)' }], { duration: 420, fill: 'forwards' }).finished;
+      inner.classList.remove('inside');
+      await inner.animate([{ transform: 'scaleX(0)' }, { transform: 'scaleX(1)' }], { duration: 420, fill: 'forwards' }).finished;
+      inner.getAnimations().forEach(a => a.cancel()); book.classList.remove('open');
+      finish();
+      back.classList.remove('veil'); state.ghost = back; state.returning = p.id;
+      await goLibrary();
+      document.body.classList.remove('previewing');
+    };
   };
 }
 // Leaving the editor: it folds down into the pages, the cover closes, then the book goes home
@@ -391,14 +426,26 @@ function turnable(book) {
 }
 
 // ---------- Arranging and selecting books ----------
+function tapeHtml(id, name, series) {
+  return `<div class="shelf-top"><span class="tape"><input data-shelf-name="${id}" value="${esc(name)}" size="${Math.max(6, name.length)}" maxlength="40" aria-label="Bookshelf name" ${series ? 'readonly' : ''}>${id ? `<button data-shelf-del="${id}" aria-label="Remove this bookshelf">✕</button>` : ''}</span><button class="btn btn-quiet btn-sm" data-select>Select books</button></div>`;
+}
 function arrangeShelves(lib, projects) {
   const byId = id => projects.find(p => p.id === id), picked = new Set();
   let selecting = false, drag = null, swallow = false;
   const bar = Object.assign(document.createElement('div'), { className: 'pickbar', hidden: true });
   bar.innerHTML = '<span></span><button class="btn btn-quiet btn-sm" data-p="all">Select all</button><button class="btn btn-primary btn-sm" data-p="delete">Delete</button><button class="btn btn-quiet btn-sm" data-p="done">Cancel</button>';
   lib.appendChild(bar);
-  const select = Object.assign(document.createElement('button'), { className: 'btn btn-quiet', textContent: 'Select books' });
-  $('.lib-hero-actions', lib).appendChild(select);
+  let scope = null;
+  const tool = (text, run) => { const b = Object.assign(document.createElement('button'), { className: 'btn btn-quiet', textContent: text }); b.onclick = async () => { await run(); await saveSettings(); renderLibrary(); }; $('.lib-hero-actions', lib).appendChild(b); };
+  tool('New bookshelf', () => { settings.shelves = [...(settings.shelves || []), { id: 's' + Date.now().toString(36), name: 'New shelf' }]; });
+  tool(settings.shelfView === 'covers' ? 'Show spines' : 'Show covers', () => { settings.shelfView = settings.shelfView === 'covers' ? 'spines' : 'covers'; });
+  $$('[data-shelf-name]:not([readonly])', lib).forEach(i => { i.oninput = () => { i.size = Math.max(6, i.value.length); }; i.onchange = async () => {
+    const name = i.value.trim() || 'My books';
+    if (!i.dataset.shelfName) settings.mainShelf = name; else settings.shelves.find(o => o.id === i.dataset.shelfName).name = name;
+    await saveSettings(); }; });
+  $$('[data-shelf-del]', lib).forEach(b => { b.onclick = async () => {
+    if (!await confirmSheet({ title: 'Remove this bookshelf?', sub: 'Its books move to your first bookshelf. No books are deleted.', confirm: 'Remove' })) return;
+    settings.shelves = settings.shelves.filter(o => o.id !== b.dataset.shelfDel); await saveSettings(); renderLibrary(); }; });
   const books = () => $$('[data-book]', lib);
   const show = () => {
     bar.hidden = !selecting;
@@ -407,12 +454,12 @@ function arrangeShelves(lib, projects) {
     bar.querySelector('[data-p=delete]').disabled = !picked.size;
   };
   const stop = () => { selecting = false; picked.clear(); show(); };
-  select.onclick = () => { selecting = !selecting; picked.clear(); show(); };
+  $$('[data-select]', lib).forEach(b => { b.onclick = () => { selecting = true; scope = b.closest('.bookcase'); picked.clear(); show(); }; });
   bar.onclick = async e => {
     e.stopPropagation();
     const a = e.target.closest('[data-p]')?.dataset.p;
     if (a === 'done') stop();
-    if (a === 'all') { books().forEach(b => picked.add(b.dataset.book)); show(); }
+    if (a === 'all') { $$('[data-book]', scope).forEach(b => picked.add(b.dataset.book)); show(); }
     if (a !== 'delete' || !picked.size) return;
     const list = [...picked].map(byId);
     const ok = await confirmSheet({ title: `Move ${list.length} book${list.length === 1 ? '' : 's'} to Trash?`, sub: `${list.map(p => `“${esc(p.title)}”`).join(', ')} will stay in Trash for 30 days. You can restore from Settings.`, confirm: 'Move to Trash', danger: true });
@@ -445,11 +492,13 @@ function arrangeShelves(lib, projects) {
       if (!drag.ready) { if (far) { clearTimeout(drag.timer); drag = null; } return; }
       if (!drag.moved && !far) return;
       if (!drag.moved) { drag.moved = true; spine.classList.add('lifted'); spine.setPointerCapture(e.pointerId); }
-      const over = document.elementsFromPoint(e.clientX, e.clientY).find(n => n !== spine && n.matches('[data-book]') && n.parentNode === spine.parentNode);
-      if (!over) return;
-      const r = over.getBoundingClientRect();
-      const before = e.clientX < r.left + r.width / 2 ? over : over.nextSibling;
-      if (before !== spine && before !== spine.nextSibling) { spine.parentNode.insertBefore(spine, before); spine.setPointerCapture(e.pointerId); }
+      if (e.clientY > innerHeight - 70) lib.scrollBy(0, 18); else if (e.clientY < 70) lib.scrollBy(0, -18);
+      const under = document.elementsFromPoint(e.clientX, e.clientY), own = !!spine.parentNode.dataset.shelf || spine.parentNode.hasAttribute('data-shelf');
+      const over = under.find(n => n !== spine && n.matches('[data-book]') && (n.parentNode === spine.parentNode || (own && n.parentNode.hasAttribute('data-shelf'))));
+      let target, before;
+      if (over) { const r = over.getBoundingClientRect(); target = over.parentNode; before = e.clientX < r.left + r.width / 2 ? over : over.nextSibling; }
+      else { target = own && under.find(n => n.matches('.bookshelf[data-shelf]') && n !== spine.parentNode); if (!target) return; before = $('.add', target); }
+      if (before !== spine && !(target === spine.parentNode && before === spine.nextSibling)) { target.insertBefore(spine, before); spine.setPointerCapture(e.pointerId); }
     };
     spine.onpointerup = spine.onpointercancel = async () => {
       if (!drag) return;
@@ -460,7 +509,7 @@ function arrangeShelves(lib, projects) {
       const ids = $$('[data-book]', shelf).map(n => n.dataset.book);
       for (let i = 0; i < ids.length; i++) {
         const p = byId(ids[i]), key = series ? 'seriesOrder' : 'shelfOrder';
-        if (p[key] !== i + 1) { p[key] = i + 1; touch(p); await db.put('projects', p); }
+        if (p[key] !== i + 1 || (!series && (p.shelfId || '') !== shelf.dataset.shelf)) { p[key] = i + 1; if (!series) p.shelfId = shelf.dataset.shelf; touch(p); await db.put('projects', p); }
       }
       renderLibrary();
     };
@@ -2394,3 +2443,13 @@ async function boot() {
   registerSW();
 }
 boot();
+
+function showFormats() {
+  const ed = $('#editor'), sel = getSelection(), inside = !!ed && sel.rangeCount > 0 && ed.contains(sel.anchorNode);
+  const block = inside ? String(document.queryCommandValue('formatBlock')).toLowerCase() : '';
+  $$('[data-fmt="bold"], [data-fmt="italic"], [data-fmt="heading"]').forEach(b => {
+    const f = b.dataset.fmt, on = inside && (f === 'heading' ? /^h[1-6]$/.test(block) : document.queryCommandState(f));
+    b.classList.toggle('on', on); b.setAttribute('aria-pressed', on);
+  });
+}
+['selectionchange', 'input', 'keyup', 'click'].forEach(t => document.addEventListener(t, () => requestAnimationFrame(showFormats)));
