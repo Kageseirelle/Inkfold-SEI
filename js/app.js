@@ -3,7 +3,8 @@ import { db, deviceInfo } from './db.js';
 import { COVERS, buildTree, flatScenes, newProjectRecord, newChapter, newScene, seedSample, projectStats, touch, createProjectFrom, STATUSES, LABELS, statusOf, labelOf } from './model.js';
 import * as stats from './stats.js';
 import * as sound from './sound.js';
-import { libraryScene } from './scene.js';
+import { book3d, reversed, over, calm, EASE } from './anim.js';
+import { libraryScene, backdropButton } from './scene.js';
 import { initReader, openReader, closeReader } from './reader.js';
 import { initBoard, renderBoard, renderOutline, sceneDetails, labelMenu } from './board.js';
 import { initBible, renderBible, nameIndex, nameRegex, hoverCardFor, hideHover, relSheet, KINDS } from './bible.js';
@@ -61,7 +62,7 @@ function applySettings() {
   applyDim();
 }
 const DARK_THEMES = ['library', 'dark', 'midnight', 'sepia', 'oled'];
-const THEMES = [['coquette', 'Coquette', '#fbeaee', '#fff8f6', '#a8436a'], ['library', 'Cozy Library', '#1d130e', '#2b1d14', '#d8a84e'], ['light', 'Paper', '#eff0ec', '#fafbf8', '#2a7865'], ['dark', 'Ink', '#0d1017', '#151a24', '#86cdb9'], ['midnight', 'Midnight', '#0b1020', '#141c36', '#8fb4ff'], ['sepia', 'Sepia Night', '#17120d', '#241c14', '#e0a95a'], ['oled', 'OLED Black', '#000000', '#0c0c0c', '#86cdb9'], ['system', 'Match device', '#eff0ec', '#0d1017', '#2a7865']];
+const THEMES = [['jirai', 'Jirai Kei', '#f6c9d6', '#ffe9ef', '#17101a'], ['coquette', 'Coquette', '#fbeaee', '#fff8f6', '#a8436a'], ['library', 'Cozy Library', '#1d130e', '#2b1d14', '#d8a84e'], ['light', 'Paper', '#eff0ec', '#fafbf8', '#2a7865'], ['dark', 'Ink', '#0d1017', '#151a24', '#86cdb9'], ['midnight', 'Midnight', '#0b1020', '#141c36', '#8fb4ff'], ['sepia', 'Sepia Night', '#17120d', '#241c14', '#e0a95a'], ['oled', 'OLED Black', '#000000', '#0c0c0c', '#86cdb9'], ['system', 'Match device', '#eff0ec', '#0d1017', '#2a7865']];
 const isDark = () => DARK_THEMES.includes(settings.theme) || (settings.theme === 'system' && matchMedia('(prefers-color-scheme: dark)').matches);
 function toggleTheme() {
   document.documentElement.classList.add('theme-fade');
@@ -84,6 +85,7 @@ function ring(p, size = 28, stroke = 3) {
 const state = { projects: [], project: null, series: null, items: [], scene: null, dirty: false, installEvt: null, device: null, view: 'write', sprint: null, today: 0 };
 
 // ---------------------------------------------------------------- Library
+renderLibrary.shelfOnly = async () => { const keep = state.returning; state.returning = null; const ws = $('#workspace'); await renderLibrary(); state.returning = keep; ws.hidden = false; };
 async function renderLibrary() {
   document.title = 'Inkfold';
   const lib = $('#library');
@@ -162,6 +164,7 @@ async function renderLibrary() {
     const i = projects.findIndex(p => p.id === state.returning); state.returning = null;
     if (i >= 0) requestAnimationFrame(() => reshelve(projects[i], pstats[i]));
   }
+  backdropButton($('.lib-hero-actions', lib));
   applySettings();
   lib.onclick = async e => {
     const b = e.target.closest('[data-act], [data-book], [data-open], [data-series], [data-series-add]');
@@ -198,29 +201,15 @@ function spineHtml(p, st) {
   return `<button class="spine" data-book="${p.id}" style="--cbg:${c.bg};--cfg:${c.fg};height:${h}px;width:${w}px" aria-label="${esc(p.title)}" title="${esc(p.title)}">
     <span class="sp-title">${esc(p.title)}</span>${p.enc ? icon('lock') : ''}<span class="sp-author">${esc(p.author || '')}</span></button>`;
 }
-const EASE = 'cubic-bezier(.33,0,.2,1)';
-const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
-// keyframes that take a cover from its spine on the shelf (edge on) to where it sits
-function flight(spine, cover) {
-  const f = spine.getBoundingClientRect(), t = cover.getBoundingClientRect();
-  const dx = f.left + f.width / 2 - t.left - t.width / 2, dy = f.top + f.height / 2 - t.top - t.height / 2, k = f.height / t.height;
-  return [{ transform: `translate(${dx}px, ${dy}px) perspective(1100px) scale(${k}) rotateY(90deg)` },
-    { transform: `translate(${dx * .72}px, ${dy * .72 - 30}px) perspective(1100px) scale(${k * 1.12}) rotateY(62deg)`, offset: .3 },
-    { transform: 'translate(0px, 0px) perspective(1100px) scale(1) rotateY(0deg)' }];
-}
-// after editing or reading, the book flies from the middle of the screen back into its place
-async function reshelve(p, st) {
-  const spine = $(`#library [data-book="${p.id}"]`);
-  if (!spine || calm()) return;
-  spine.scrollIntoView({ block: 'nearest' });
+function makeBook(spine, p, st) {
   const tmp = document.createElement('div'); tmp.innerHTML = coverHtml(p, st);
-  const d = document.createElement('div'); d.className = 'p-cover returning'; d.appendChild(tmp.querySelector('.cover'));
-  document.body.appendChild(d); spine.style.visibility = 'hidden';
-  await d.animate(flight(spine, d).reverse().map((f, i) => ({ ...f, offset: [0, .55, 1][i] })), { duration: 1000, delay: 150, easing: EASE, fill: 'both' }).finished;
-  d.remove(); spine.style.visibility = '';
+  return book3d(spine, tmp.querySelector('.cover'), (COVERS[p.cover % COVERS.length] || COVERS[0]).bg);
 }
+const stage = book => { const d = document.createElement('div'); d.className = 'stage'; d.appendChild(book); document.body.appendChild(d); return d; };
+const swing = (book, open) => { const k = [{ transform: `translateZ(calc(var(--T) / 2)) rotateY(0deg)` }, { transform: `translateZ(calc(var(--T) / 2)) rotateY(-165deg)` }];
+  book.classList.add('open');
+  return book.querySelector('.b3-front').animate(open ? k : k.reverse(), { duration: 950, easing: EASE, fill: 'forwards' }).finished; };
 function pullBook(spine, p, st) {
-  const tmp = document.createElement('div'); tmp.innerHTML = coverHtml(p, st);
   const d = document.createElement('dialog'); d.className = 'pulled';
   d.innerHTML = `<button class="icon-btn p-close" data-x="close" aria-label="Put the book back">✕</button>
     <div class="p-cover"></div>
@@ -228,50 +217,105 @@ function pullBook(spine, p, st) {
     <p class="p-sum">${esc(p.summary || 'No summary yet. You can add one in the book’s details.')}</p>
     <div class="p-btns">${modeOf(p) === 'screenplay' ? '' : '<button class="btn btn-quiet" data-x="read">Preview as reader</button>'}<button class="btn btn-primary" data-x="edit">Edit book</button></div>
     <div class="p-spine"><button class="chip" data-x="spine">Upload spine</button>${p.spineImage ? '<button class="chip" data-x="unspine">Remove spine</button>' : ''}<small>Best size: 300 × 1200 px (1:4), PNG or JPG. Other shapes are center-cropped. Include the title in your art.</small></div></div>`;
-  d.querySelector('.p-cover').appendChild(tmp.querySelector('.cover'));
-  document.body.appendChild(d); d.showModal(); spine.style.visibility = 'hidden';
-  const cover = d.querySelector('.p-cover'), panel = d.querySelector('.p-panel');
-  const fly = flight(spine, cover);
-  if (!calm()) { cover.animate(fly, { duration: 900, easing: EASE });
-    panel.animate([{ opacity: 0, transform: 'translateY(24px)' }, { opacity: 1, transform: 'none' }], { duration: 500, delay: 450, easing: EASE, fill: 'backwards' }); }
+  const book = makeBook(spine, p, st), slot = d.querySelector('.p-cover'), panel = d.querySelector('.p-panel');
+  slot.appendChild(book); document.body.appendChild(d); d.showModal();
+  const fly = book.path(); spine.style.visibility = 'hidden';
+  if (!calm()) { book.animate(fly, { duration: 1200, easing: EASE });
+    panel.animate([{ opacity: 0, transform: 'translateY(24px)' }, { opacity: 1, transform: 'none' }], { duration: 500, delay: 700, easing: EASE, fill: 'backwards' }); }
   let busy = false;
   const shut = () => { d.close(); d.remove(); spine.style.visibility = ''; };
   const putBack = async () => {
     if (busy) return; busy = true;
     if (!calm()) { panel.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 200, fill: 'forwards' });
-      await cover.animate(fly.slice().reverse().map((f, i) => ({ ...f, offset: [0, .45, 1][i] })), { duration: 750, easing: EASE, fill: 'forwards' }).finished; }
+      await book.animate(reversed(book.path()), { duration: 1100, easing: EASE, fill: 'forwards' }).finished; }
     shut();
   };
-  // the front cover swings open onto the pages, which then fill the screen
-  const openUp = async () => {
-    if (calm()) return;
-    const leaf = cover.firstElementChild, pages = Object.assign(document.createElement('div'), { className: 'p-pages' });
-    cover.prepend(pages);
-    panel.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 250, fill: 'forwards' });
-    await leaf.animate([{ transform: 'none' }, { transform: 'rotateY(-155deg)' }], { duration: 800, easing: 'cubic-bezier(.6,0,.3,1)', fill: 'forwards' }).finished;
-    const r = pages.getBoundingClientRect();
-    await pages.animate([{ transform: 'none' }, { transform: `translate(${innerWidth / 2 - r.left - r.width / 2}px, ${innerHeight / 2 - r.top - r.height / 2}px) scale(${innerWidth * 1.3 / r.width}, ${innerHeight * 1.3 / r.height})` }], { duration: 450, easing: 'ease-in', fill: 'forwards' }).finished;
+  // the real editor is revealed inside the pages as the cover swings open
+  const openEditor = async () => {
+    const box = slot.getBoundingClientRect(), ws = $('#workspace'), lib = $('#library');
+    shut();
+    const locked = p.enc && !sec.isUnlocked(p.id), st2 = stage(book);
+    Object.assign(book.style, { position: 'absolute', left: box.left + 'px', top: box.top + 'px' });
+    st2.hidden = locked; ws.style.opacity = 0; book.classList.remove('no-page');
+    try {
+      await openProject(p.id);
+      if (ws.hidden) return;
+      lib.hidden = false; st2.hidden = false; ws.classList.add('flying'); ws.style.opacity = '';
+      book.classList.add('no-page');
+      ws.style.transform = over(box);
+      swing(book, true);
+      await ws.animate([{ transform: over(box) }, { transform: over(box), offset: .4 }, { transform: 'none' }], { duration: 1500, easing: EASE, fill: 'forwards' }).finished;
+      lib.hidden = true;
+    } finally {
+      ws.getAnimations().forEach(a => a.cancel()); ws.classList.remove('flying'); ws.style.transform = ws.style.opacity = ''; st2.remove();
+    }
   };
   d.addEventListener('cancel', e => { e.preventDefault(); putBack(); });
   d.onclick = async e => {
     const x = e.target.closest('[data-x]')?.dataset.x;
     if (!x) { if (e.target === d) putBack(); return; }
-    if (x === 'spine') return pickSpine(p, shut);
     if (busy) return;
+    if (x === 'spine') return pickSpine(p, shut);
     if (x === 'close') return putBack();
-    if (x === 'edit') { busy = true; await openUp(); }
-    shut();
-    if (x === 'unspine') { delete p.spineImage; return saveSpine(p); }
+    if (x === 'unspine') { shut(); delete p.spineImage; return saveSpine(p); }
     state.returning = p.id;
+    if (x === 'edit') { if (calm()) { shut(); return openProject(p.id); } busy = true; return openEditor(); }
+    shut();
     await openProject(p.id);
-    if (x !== 'read' || state.project?.id !== p.id || $('#workspace').hidden) return;
+    if (state.project?.id !== p.id || $('#workspace').hidden) return;
     await openReader();
-    // closing the preview brings you back to the shelf
     const watch = new MutationObserver(() => { if (!document.body.classList.contains('reading')) { watch.disconnect(); $('#workspace [data-act="library"]')?.click(); } });
     watch.observe(document.body, { attributes: true, attributeFilter: ['class'] });
   };
 }
-
+// Leaving the editor: it folds down into the pages, the cover closes, then the book goes home
+let folding = false;
+document.addEventListener('click', async e => {
+  const btn = e.target.closest?.('#workspace [data-act="library"]');
+  if (!btn || folding === 'go' || calm()) return;
+  e.stopPropagation(); e.preventDefault();
+  if (folding || !state.project) return;
+  folding = true;
+  const p = state.project, ws = $('#workspace'), lib = $('#library');
+  try {
+    await saveNow();
+    state.returning = p.id;
+    lib.hidden = false; await renderLibrary.shelfOnly(p.id);
+    const spine = $(`#library [data-book="${p.id}"]`);
+    if (spine) {
+      const book = makeBook(spine, p, await projectStats(p.id)), st2 = stage(book);
+      Object.assign(book.style, { position: 'absolute', left: (innerWidth - parseFloat(book.style.width)) / 2 + 'px', top: (innerHeight - parseFloat(book.style.height)) / 2 + 'px' });
+      const box = book.getBoundingClientRect();
+      book.classList.add('no-page');
+      swing(book, true).then(() => {});
+      book.querySelector('.b3-front').getAnimations().forEach(a => a.finish());
+      ws.classList.add('flying');
+      await ws.animate([{ transform: 'none' }, { transform: `${over(box)}` }], { duration: 850, easing: EASE, fill: 'forwards' }).finished;
+      await swing(book, false);
+      book.classList.remove('open'); book.querySelector('.b3-front').getAnimations().forEach(a => a.cancel());
+      ws.style.opacity = 0; book.classList.remove('no-page');
+      state.ghost = st2;
+    }
+  } finally {
+    folding = 'go'; btn.click(); folding = false;
+    ws.getAnimations().forEach(a => a.cancel()); ws.classList.remove('flying'); ws.style.opacity = '';
+  }
+}, true);
+// the book flies from the middle of the screen back into its place
+async function reshelve(p, st) {
+  const spine = $(`#library [data-book="${p.id}"]`), ghost = state.ghost; state.ghost = null;
+  if (!spine || calm()) return ghost?.remove();
+  spine.scrollIntoView({ block: 'nearest' });
+  const book = makeBook(spine, p, st);
+  const st2 = stage(book); ghost?.remove();
+  Object.assign(book.style, { position: 'absolute', left: (innerWidth - parseFloat(book.style.width)) / 2 + 'px', top: (innerHeight - parseFloat(book.style.height)) / 2 + 'px' });
+  const slot = book.getBoundingClientRect();
+  const s = spine.getBoundingClientRect(); spine.style.visibility = 'hidden';
+  const wrap = document.createElement('div'); wrap.style.cssText = `position:absolute;left:${slot.left}px;top:${slot.top}px;width:${book.style.width};height:${book.style.height};transform-style:preserve-3d`;
+  st2.appendChild(wrap); wrap.appendChild(book); book.style.left = book.style.top = '0';
+  await book.animate(reversed(book.path()), { duration: 1200, easing: EASE, fill: 'forwards' }).finished;
+  st2.remove(); spine.style.visibility = '';
+}
 async function saveSpine(p) { touch(p); await db.put('projects', p); renderLibrary(); }
 function pickSpine(p, done) {
   const input = Object.assign(document.createElement('input'), { type: 'file', accept: 'image/*' });
