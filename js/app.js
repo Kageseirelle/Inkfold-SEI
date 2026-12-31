@@ -3,6 +3,7 @@ import { db, deviceInfo } from './db.js';
 import { COVERS, buildTree, flatScenes, newProjectRecord, newChapter, newScene, seedSample, projectStats, touch, createProjectFrom, STATUSES, LABELS, statusOf, labelOf } from './model.js';
 import * as stats from './stats.js';
 import * as sound from './sound.js';
+import { libraryScene } from './scene.js';
 import { initReader, openReader, closeReader } from './reader.js';
 import { initBoard, renderBoard, renderOutline, sceneDetails, labelMenu } from './board.js';
 import { initBible, renderBible, nameIndex, nameRegex, hoverCardFor, hideHover, relSheet, KINDS } from './bible.js';
@@ -156,9 +157,10 @@ async function renderLibrary() {
     <footer class="lib-foot"><span>${icon('shield')}Private and offline. Your writing never leaves this device unless you sync or export it.</span><span>Inkfold ${VERSION}</span></footer>
   </div>`;
 
+  lib.prepend(libraryScene());
   applySettings();
   lib.onclick = async e => {
-    const b = e.target.closest('[data-act], [data-open], [data-series], [data-series-add]');
+    const b = e.target.closest('[data-act], [data-book], [data-open], [data-series], [data-series-add]');
     if (!b) return;
     if (b.dataset.book) { const i = projects.findIndex(p => p.id === b.dataset.book); return pullBook(b, projects[i], pstats[i]); }
     if (b.dataset.open) return openProject(b.dataset.open, b.dataset.scene || undefined);
@@ -188,6 +190,7 @@ function spineHtml(p, st) {
   const c = COVERS[p.cover % COVERS.length] || COVERS[0];
   const h = 190 + [...p.id].reduce((n, ch) => n + ch.charCodeAt(0), 0) % 40;
   const w = Math.min(68, 40 + Math.round(st.words / 3000));
+  if (p.spineImage) return `<button class="spine has-img" data-book="${p.id}" style="background-image:url('${p.spineImage}')" aria-label="${esc(p.title)}" title="${esc(p.title)}"></button>`;
   return `<button class="spine" data-book="${p.id}" style="--cbg:${c.bg};--cfg:${c.fg};height:${h}px;width:${w}px" aria-label="${esc(p.title)}" title="${esc(p.title)}">
     <span class="sp-title">${esc(p.title)}</span>${p.enc ? icon('lock') : ''}<span class="sp-author">${esc(p.author || '')}</span></button>`;
 }
@@ -199,7 +202,8 @@ function pullBook(spine, p, st) {
     <div class="p-cover"></div>
     <div class="p-panel"><h2>${esc(p.title)}</h2><p class="p-meta">${num(st.words)} words · ${ago(p.lastEdited || p.updatedAt)}</p>
     <p class="p-sum">${esc(p.summary || 'No summary yet. You can add one in the book’s details.')}</p>
-    <div class="p-btns">${modeOf(p) === 'screenplay' ? '' : '<button class="btn btn-quiet" data-x="read">Preview as reader</button>'}<button class="btn btn-primary" data-x="edit">Edit book</button></div></div>`;
+    <div class="p-btns">${modeOf(p) === 'screenplay' ? '' : '<button class="btn btn-quiet" data-x="read">Preview as reader</button>'}<button class="btn btn-primary" data-x="edit">Edit book</button></div>
+    <div class="p-spine"><button class="chip" data-x="spine">Upload spine</button>${p.spineImage ? '<button class="chip" data-x="unspine">Remove spine</button>' : ''}<small>Best size: 300 × 1200 px (1:4), PNG or JPG. Other shapes are center-cropped. Include the title in your art.</small></div></div>`;
   d.querySelector('.p-cover').appendChild(tmp.querySelector('.cover'));
   document.body.appendChild(d); d.showModal(); spine.style.visibility = 'hidden';
   const cover = d.querySelector('.p-cover'), to = cover.getBoundingClientRect();
@@ -210,7 +214,9 @@ function pullBook(spine, p, st) {
   d.onclick = async e => {
     const x = e.target.closest('[data-x]')?.dataset.x;
     if (!x) { if (e.target === d) shut(); return; }
+    if (x === 'spine') return pickSpine(p, shut);
     shut();
+    if (x === 'unspine') { delete p.spineImage; return saveSpine(p); }
     if (x === 'close') return;
     await openProject(p.id);
     if (x !== 'read' || state.project?.id !== p.id || $('#workspace').hidden) return;
@@ -219,6 +225,22 @@ function pullBook(spine, p, st) {
     const watch = new MutationObserver(() => { if (!document.body.classList.contains('reading')) { watch.disconnect(); $('#workspace [data-act="library"]')?.click(); } });
     watch.observe(document.body, { attributes: true, attributeFilter: ['class'] });
   };
+}
+
+async function saveSpine(p) { touch(p); await db.put('projects', p); renderLibrary(); }
+function pickSpine(p, done) {
+  const input = Object.assign(document.createElement('input'), { type: 'file', accept: 'image/*' });
+  input.onchange = async () => {
+    try {
+      const img = await createImageBitmap(input.files[0]);
+      const cv = Object.assign(document.createElement('canvas'), { width: 300, height: 1200 });
+      const k = Math.max(300 / img.width, 1200 / img.height);
+      cv.getContext('2d').drawImage(img, (300 - img.width * k) / 2, (1200 - img.height * k) / 2, img.width * k, img.height * k);
+      p.spineImage = cv.toDataURL('image/webp', .85);
+      done(); await saveSpine(p);
+    } catch (err) { errorToast(err); }
+  };
+  input.click();
 }
 
 // ---------- Welcome back ----------
