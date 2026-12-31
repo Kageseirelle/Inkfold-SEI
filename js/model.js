@@ -103,7 +103,7 @@ export async function seedSample() {
 export async function projectStats(projectId) {
   const items = await db.byProject(projectId);
   const scenes = items.filter(i => i.type === 'scene' && !i.deleted);
-  return { words: scenes.reduce((s, i) => s + (i.words || 0), 0), scenes: scenes.length, chapters: items.filter(i => i.type === 'chapter' && !i.deleted).length };
+  return { words: scenes.reduce((s, i) => s + (i.words || 0), 0), scenes: scenes.length, chapters: items.filter(i => i.type === 'chapter' && !i.deleted && !/^(prologue|epilogue)$/i.test((i.title || '').trim())).length };
 }
 
 export const STATUSES = [

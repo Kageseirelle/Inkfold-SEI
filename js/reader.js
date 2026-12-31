@@ -44,7 +44,7 @@ function buildSections(p, items) {
   buildTree(items).forEach(c => {
     const scenes = c.scenes.filter(s => htmlWords(s.content || '') > 0 || /data-img/.test(s.content || ''));
     if (!scenes.length) return;
-    const n = chapters.length + 1;
+    const n = chapters.filter(x => !/^(prologue|epilogue)$/i.test(x.label)).length + 1;
     const kicker = mode === 'novel' && c.id !== '__loose' && !/^(chapter|part|prologue|epilogue|book)\b/i.test(c.title || '') ? `${term.chapter} ${words(n)}` : '';
     const showSceneTitles = mode === 'poetry' || mode === 'journal';
     const body = scenes.map((s, i) => (i && !showSceneTitles ? '<p class="rd-sep" aria-hidden="true">⁂</p>' : '') + (showSceneTitles ? `<h3 class="rd-scene-title">${esc(s.title || '')}</h3>` : '') + readerHtml(s.content)).join('');

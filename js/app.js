@@ -198,7 +198,7 @@ function spineHtml(p, st) {
   const h = 190 + [...p.id].reduce((n, ch) => n + ch.charCodeAt(0), 0) % 40;
   const w = Math.min(68, 40 + Math.round(st.words / 3000));
   if (p.spineImage) return `<button class="spine has-img" data-book="${p.id}" style="background-image:url('${p.spineImage}')" aria-label="${esc(p.title)}" title="${esc(p.title)}"></button>`;
-  return `<button class="spine" data-book="${p.id}" style="--cbg:${c.bg};--cfg:${c.fg};height:${h}px;width:${w}px" aria-label="${esc(p.title)}" title="${esc(p.title)}">
+  return `<button class="spine" data-book="${p.id}" style="--h:${h}px;--cbg:${c.bg};--cfg:${c.fg};height:${h}px;width:${w}px" aria-label="${esc(p.title)}" title="${esc(p.title)}">
     <span class="sp-title">${esc(p.title)}</span>${p.enc ? icon('lock') : ''}<span class="sp-author">${esc(p.author || '')}</span></button>`;
 }
 function makeBook(spine, p, st) {
@@ -206,9 +206,14 @@ function makeBook(spine, p, st) {
   return book3d(spine, tmp.querySelector('.cover'), (COVERS[p.cover % COVERS.length] || COVERS[0]).bg);
 }
 const stage = book => { const d = document.createElement('div'); d.className = 'stage'; d.appendChild(book); document.body.appendChild(d); return d; };
-const swing = (book, open) => { const k = [{ transform: `translateZ(calc(var(--T) / 2)) rotateY(0deg)` }, { transform: `translateZ(calc(var(--T) / 2)) rotateY(-165deg)` }];
+// the cover turns in two halves; once edge-on it drops behind the page so its inside never covers it
+async function swing(book, open, st2) {
   book.classList.add('open');
-  return book.querySelector('.b3-front').animate(open ? k : k.reverse(), { duration: 950, easing: EASE, fill: 'forwards' }).finished; };
+  const front = book.querySelector('.b3-front');
+  const turn = (a, b, easing) => front.animate([a, b].map(d => ({ transform: `translateZ(calc(var(--T) / 2)) rotateY(${d}deg)` })), { duration: 480, easing, fill: 'forwards' }).finished;
+  if (open) { await turn(0, -90, 'ease-in'); if (st2) st2.style.zIndex = 60; await turn(-90, -165, 'ease-out'); }
+  else { await turn(-165, -90, 'ease-in'); if (st2) st2.style.zIndex = 70; await turn(-90, 0, 'ease-out'); }
+}
 function pullBook(spine, p, st) {
   const d = document.createElement('dialog'); d.className = 'pulled';
   d.innerHTML = `<button class="icon-btn p-close" data-x="close" aria-label="Put the book back">✕</button>
@@ -226,7 +231,8 @@ function pullBook(spine, p, st) {
   const shut = () => { d.close(); d.remove(); spine.style.visibility = ''; };
   const putBack = async () => {
     if (busy) return; busy = true;
-    if (!calm()) { panel.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 200, fill: 'forwards' });
+    if (!calm()) { d.animate([{ opacity: 1 }, { opacity: 0 }], { pseudoElement: '::backdrop', duration: 1100, fill: 'forwards' });
+      panel.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 200, fill: 'forwards' });
       await book.animate(reversed(book.path()), { duration: 1100, easing: EASE, fill: 'forwards' }).finished; }
     shut();
   };
@@ -243,8 +249,9 @@ function pullBook(spine, p, st) {
       lib.hidden = false; st2.hidden = false; ws.classList.add('flying'); ws.style.opacity = '';
       book.classList.add('no-page');
       ws.style.transform = over(box);
-      swing(book, true);
-      await ws.animate([{ transform: over(box) }, { transform: over(box), offset: .4 }, { transform: 'none' }], { duration: 1500, easing: EASE, fill: 'forwards' }).finished;
+      await swing(book, true, st2);
+      await new Promise(r => setTimeout(r, 450));
+      await ws.animate([{ transform: over(box) }, { transform: 'none' }], { duration: 750, easing: EASE, fill: 'forwards' }).finished;
       lib.hidden = true;
     } finally {
       ws.getAnimations().forEach(a => a.cancel()); ws.classList.remove('flying'); ws.style.transform = ws.style.opacity = ''; st2.remove();
@@ -260,11 +267,22 @@ function pullBook(spine, p, st) {
     if (x === 'unspine') { shut(); delete p.spineImage; return saveSpine(p); }
     state.returning = p.id;
     if (x === 'edit') { if (calm()) { shut(); return openProject(p.id); } busy = true; return openEditor(); }
-    shut();
+    if (busy) return; busy = true;
+    const box = slot.getBoundingClientRect(); shut();
+    let st2;
+    if (!calm() && !(p.enc && !sec.isUnlocked(p.id))) { st2 = stage(book); st2.style.zIndex = 1000; st2.classList.add('veil'); Object.assign(book.style, { position: 'absolute', left: box.left + 'px', top: box.top + 'px' }); }
     await openProject(p.id);
-    if (state.project?.id !== p.id || $('#workspace').hidden) return;
+    if (state.project?.id !== p.id || $('#workspace').hidden) return st2?.remove();
     await openReader();
-    const watch = new MutationObserver(() => { if (!document.body.classList.contains('reading')) { watch.disconnect(); $('#workspace [data-act="library"]')?.click(); } });
+    if (st2) {
+      await swing(book, true);
+      await Promise.all(Array.from({ length: 7 }, (_, i) => {
+        const leaf = book.appendChild(Object.assign(document.createElement('div'), { className: 'f leaf' }));
+        return leaf.animate([{ transform: 'translateZ(calc(var(--T) / 2)) rotateY(0deg)' }, { transform: `translateZ(calc(var(--T) / 2)) rotateY(${-164 + i}deg)` }], { duration: 420, delay: i * 130, easing: 'ease-in-out', fill: 'forwards' }).finished;
+      }));
+      await st2.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 500, fill: 'forwards' }).finished; st2.remove();
+    }
+    const watch = new MutationObserver(() => { if (!document.body.classList.contains('reading')) { watch.disconnect(); goLibrary(); } });
     watch.observe(document.body, { attributes: true, attributeFilter: ['class'] });
   };
 }
@@ -287,17 +305,17 @@ document.addEventListener('click', async e => {
       Object.assign(book.style, { position: 'absolute', left: (innerWidth - parseFloat(book.style.width)) / 2 + 'px', top: (innerHeight - parseFloat(book.style.height)) / 2 + 'px' });
       const box = book.getBoundingClientRect();
       book.classList.add('no-page');
-      swing(book, true).then(() => {});
-      book.querySelector('.b3-front').getAnimations().forEach(a => a.finish());
+      book.classList.add('open'); st2.style.zIndex = 60;
+      book.querySelector('.b3-front').animate([{ transform: 'translateZ(calc(var(--T) / 2)) rotateY(-165deg)' }], { duration: 1, fill: 'forwards' });
       ws.classList.add('flying');
       await ws.animate([{ transform: 'none' }, { transform: `${over(box)}` }], { duration: 850, easing: EASE, fill: 'forwards' }).finished;
-      await swing(book, false);
+      await swing(book, false, st2);
       book.classList.remove('open'); book.querySelector('.b3-front').getAnimations().forEach(a => a.cancel());
       ws.style.opacity = 0; book.classList.remove('no-page');
       state.ghost = st2;
     }
   } finally {
-    folding = 'go'; btn.click(); folding = false;
+    folding = 'go'; await goLibrary(); folding = false;
     ws.getAnimations().forEach(a => a.cancel()); ws.classList.remove('flying'); ws.style.opacity = '';
   }
 }, true);
@@ -668,12 +686,13 @@ function renderProjectHead() {
   const p = state.project;
   $('#projTitle').textContent = p.title;
   const live = state.items.filter(i => !i.deleted);
-  const tm = T(p), nc = live.filter(i => i.type === 'chapter').length, ns = live.filter(i => i.type === 'scene').length;
+  const tm = T(p), nc = live.filter(i => i.type === 'chapter' && !isExtra(i)).length, ns = live.filter(i => i.type === 'scene').length;
   const pl = w => w === 'Entry' ? 'entries' : w.toLowerCase() + 's';
   $('#projMeta').textContent = `${MODES[modeOf(p)].name} · ${nc} ${nc === 1 ? tm.chapter.toLowerCase() : pl(tm.chapter)} · ${ns} ${ns === 1 ? tm.scene.toLowerCase() : pl(tm.scene)}`;
   updateCounts();
 }
 
+const isExtra = c => /^(prologue|epilogue)$/i.test((c.title || '').trim());
 function renderBinder() {
   const tree = buildTree(state.items);
   const closed = new Set(JSON.parse(sessionStorage.getItem('closed:' + state.project.id) || '[]'));
@@ -775,6 +794,15 @@ function itemMenu(anchor, id) {
   const it = state.items.find(i => i.id === id);
   if (!it) return;
   const items = [{ k: 'rename', icon: 'edit', label: 'Rename', run: () => renameInline(id) }];
+  const chs = buildTree(state.items).filter(c => c.id !== '__loose'), ch = state.items.find(i => i.id === id);
+  if (ch?.type === 'chapter') [['Prologue', chs[0]], ['Epilogue', chs.at(-1)]].forEach(([name, at]) => {
+    if (at?.id !== id && ch.title !== name) return;
+    const on = ch.title === name;
+    items.push({ k: name, icon: 'book', label: on ? `Unmark ${name}` : `Mark as ${name}`, run: async () => {
+      if (on) ch.title = ch.oldTitle || 'Untitled chapter'; else { if (!isExtra(ch)) ch.oldTitle = ch.title; ch.title = name; }
+      touch(ch); await db.put('items', ch); await reloadItems(); renderBinder();
+    } });
+  });
   if (it.type === 'chapter') items.push({ k: 'add', icon: 'plus', label: 'New scene in chapter', run: () => addScene(id) });
   if (it.type === 'scene') items.push({ k: 'details', icon: 'edit', label: 'Scene details', run: () => sceneDetails(id) }, { k: 'dup', icon: 'copy', label: 'Duplicate', run: () => duplicateScene(id) });
   items.push('-', { k: 'del', icon: 'trash', label: 'Move to Trash', danger: true, run: () => trashItem(id) });
@@ -806,7 +834,7 @@ const sortedSiblings = (type, parentId) => state.items.filter(i => !i.deleted &&
 
 async function addChapter({ stay = false } = {}) {
   const sibs = sortedSiblings('chapter');
-  const ch = newChapter(state.project.id, (sibs.at(-1)?.order || 0) + 1, `Chapter ${sibs.length + 1}`);
+  const ch = newChapter(state.project.id, (sibs.at(-1)?.order || 0) + 1, `Chapter ${sibs.filter(c => !isExtra(c)).length + 1}`);
   const sc = newScene(state.project.id, ch.id, 1, 'Scene 1');
   await db.writeBatch({ items: [ch, sc] });
   state.items.push(ch, sc); haptic();

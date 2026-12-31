@@ -22,6 +22,7 @@ const ONES = ['Zero', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Ei
 const TENS = ['', '', 'Twenty', 'Thirty', 'Forty', 'Fifty', 'Sixty', 'Seventy', 'Eighty', 'Ninety'];
 const words = n => n < 20 ? ONES[n] : n < 100 ? TENS[Math.floor(n / 10)] + (n % 10 ? '-' + ONES[n % 10] : '') : String(n);
 function chapterLines(i, title, style, term = 'Chapter') {
+  if (/^(prologue|epilogue)$/i.test(title)) return ['', title];
   const n = i + 1;
   if (style === 'words') return [`${term} ${words(n)}`, title !== `${term} ${words(n)}` && !/^chapter\s/i.test(title) ? title : ''];
   if (style === 'number') return [`${term} ${n}`, !/^chapter\s/i.test(title) ? title : ''];

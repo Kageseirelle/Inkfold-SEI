@@ -1946,10 +1946,10 @@ body.reading { overflow: hidden; }
 .scene .photo { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; filter: brightness(var(--lit)) saturate(1.05); }
 :root:not([data-theme="library"]) .backdrop-btn { display: none; }
 /* ---------- Jirai kei ---------- */
-:root[data-theme="jirai"] { --bg: #f6c9d6; --bg-2: #f2bccb; --surface: #ffe9ef; --surface-2: #fbdbe4; --raise: #fff4f7; --line: #3a2834; --line-soft: #e3a8ba;
+:root[data-theme="jirai"] { --bg: #fbe4ea; --bg-2: #f2bccb; --surface: #ffe9ef; --surface-2: #fbdbe4; --raise: #fff4f7; --line: #3a2834; --line-soft: #e3a8ba;
   --text: #1c1018; --text-2: #3f2a37; --muted: #745665; --accent: #17101a; --accent-strong: #000; --accent-ink: #ffd9e4; --accent-soft: rgba(23,16,26,.12);
   --page: #fff3f6; --cork: #f4c3d1; --heat-0: #eeb4c5; --radius: 14px; --radius-sm: 9px; --font-display: 'EB Garamond', Georgia, serif; }
-[data-theme="jirai"] body { background-image: linear-gradient(90deg, rgba(255,255,255,.35) 50%, transparent 0), linear-gradient(rgba(255,255,255,.35) 50%, transparent 0); background-size: 36px 36px; }
+[data-theme="jirai"] body { background-image: none; }
 [data-theme="jirai"] .lib-wrap::before, [data-theme="jirai"] .bookshelf::after { content: ''; display: block; height: 44px; background: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20width%3D%2760%27%20height%3D%2744%27%3E%3Cdefs%3E%3Cpattern%20id%3D%27n%27%20width%3D%275%27%20height%3D%275%27%20patternUnits%3D%27userSpaceOnUse%27%20patternTransform%3D%27rotate%2845%29%27%3E%3Cpath%20d%3D%27M0%200H5M0%200V5%27%20stroke%3D%27%2317101a%27%20stroke-width%3D%27.8%27/%3E%3C/pattern%3E%3C/defs%3E%3Cpath%20d%3D%27M0%200H60V24C60%2034%2052%2034%2050%2032C48%2043%2034%2046%2030%2038C26%2046%2012%2043%2010%2032C8%2034%200%2034%200%2024Z%27%20fill%3D%27url%28%23n%29%27%20stroke%3D%27%2317101a%27%20stroke-width%3D%272%27/%3E%3Cg%20fill%3D%27none%27%20stroke%3D%27%2317101a%27%20stroke-width%3D%272.4%27%20stroke-dasharray%3D%271%203.5%27%20stroke-linecap%3D%27round%27%3E%3Cpath%20d%3D%27M0%204H60M0%2028C3%2037%208%2037%2011%2034C14%2046%2027%2047%2030%2041C33%2047%2046%2046%2049%2034C52%2037%2057%2037%2060%2028%27/%3E%3C/g%3E%3Cg%20fill%3D%27%2317101a%27%20stroke%3D%27%234a3a48%27%20stroke-width%3D%27.7%27%3E%3Cellipse%20cx%3D%2730%27%20cy%3D%2713%27%20rx%3D%273.4%27%20ry%3D%276%27%20transform%3D%27rotate%280%2030%2021%29%27/%3E%3Cellipse%20cx%3D%2730%27%20cy%3D%2713%27%20rx%3D%273.4%27%20ry%3D%276%27%20transform%3D%27rotate%2845%2030%2021%29%27/%3E%3Cellipse%20cx%3D%2730%27%20cy%3D%2713%27%20rx%3D%273.4%27%20ry%3D%276%27%20transform%3D%27rotate%2890%2030%2021%29%27/%3E%3Cellipse%20cx%3D%2730%27%20cy%3D%2713%27%20rx%3D%273.4%27%20ry%3D%276%27%20transform%3D%27rotate%28135%2030%2021%29%27/%3E%3Cellipse%20cx%3D%2730%27%20cy%3D%2713%27%20rx%3D%273.4%27%20ry%3D%276%27%20transform%3D%27rotate%28180%2030%2021%29%27/%3E%3Cellipse%20cx%3D%2730%27%20cy%3D%2713%27%20rx%3D%273.4%27%20ry%3D%276%27%20transform%3D%27rotate%28225%2030%2021%29%27/%3E%3Cellipse%20cx%3D%2730%27%20cy%3D%2713%27%20rx%3D%273.4%27%20ry%3D%276%27%20transform%3D%27rotate%28270%2030%2021%29%27/%3E%3Cellipse%20cx%3D%2730%27%20cy%3D%2713%27%20rx%3D%273.4%27%20ry%3D%276%27%20transform%3D%27rotate%28315%2030%2021%29%27/%3E%3Ccircle%20cx%3D%2730%27%20cy%3D%2721%27%20r%3D%273%27/%3E%3Ccircle%20cx%3D%270%27%20cy%3D%2717%27%20r%3D%275%27/%3E%3Ccircle%20cx%3D%2760%27%20cy%3D%2717%27%20r%3D%275%27/%3E%3C/g%3E%3C/svg%3E") repeat-x; }
 [data-theme="jirai"] .bookshelf { position: relative; border-bottom-color: #17101a; margin-bottom: 76px; }
 [data-theme="jirai"] .bookshelf::after { position: absolute; left: 0; right: 0; bottom: -57px; pointer-events: none; }
@@ -1959,3 +1959,23 @@ body.reading { overflow: hidden; }
 [data-theme="jirai"] :is(.btn, .chip) { border: 1px solid #17101a; }
 .book3d:not(.open) .b3-page, .book3d.no-page .b3-page, .book3d:not(.open) .b3-front::after { visibility: hidden; }
 .book3d.no-page :is(.b3-back, .b3-fore, .b3-top, .b3-side) { visibility: hidden; }
+
+/* encased bookcase: every row is 266px with its own plank, growing downwards */
+#library .bookshelf { --frame: #7a5032; --plank: #8d5f3b; --back: #e7ddd0; row-gap: 0; align-items: flex-start; align-content: flex-start; padding: 0 14px;
+  border: 14px solid var(--frame); border-top-width: 20px; border-radius: 8px; margin-bottom: 76px;
+  background: repeating-linear-gradient(var(--back) 0 250px, var(--plank) 250px 261px, rgba(0,0,0,.45) 261px 266px);
+  box-shadow: inset 0 0 0 2px rgba(255,255,255,.2), inset 0 14px 22px -10px rgba(0,0,0,.5), 0 16px 30px -12px rgba(0,0,0,.6); }
+#library .spine { margin: calc(250px - var(--h, 240px)) 0 16px; box-shadow: inset 5px 0 8px -5px rgba(255,255,255,.45), inset -6px 0 9px -5px rgba(0,0,0,.55); }
+#library .spine.has-img { --h: 240px !important; }
+#library .spine.add { --h: 180px; }
+[data-theme="dark"] #library .bookshelf, [data-theme="midnight"] #library .bookshelf, [data-theme="oled"] #library .bookshelf { --frame: #33261d; --plank: #4a382a; --back: #17120f; }
+[data-theme="sepia"] #library .bookshelf { --back: #dcc9a6; }
+[data-theme="library"] #library .bookshelf { --frame: #4a2b18; --plank: #7a4f2e; --back: #1a100a; }
+[data-theme="coquette"] #library .bookshelf { --frame: #f3c3d1; --plank: #fff4f6; --back: #f9dfe6; }
+[data-theme="jirai"] #library .bookshelf { --frame: #17101a; --plank: #2c2030; --back: #f7d3dd; }
+/* jirai editor: dark coquette */
+[data-theme="jirai"] #workspace { --bg: #1b1018; --bg-2: #221420; --surface: #2a1926; --surface-2: #341f2f; --raise: #3f2739; --line: #5a3850; --line-soft: #3c2535;
+  --text: #fbe3ea; --text-2: #dfbac8; --muted: #a9808f; --accent: #f29ab8; --accent-strong: #ffb8cf; --accent-ink: #2a0f1c; --accent-soft: rgba(242,154,184,.16); --page: #22141f;
+  color: var(--text); background: var(--bg) radial-gradient(rgba(242,154,184,.09) 1.5px, transparent 2px) 0 0 / 26px 26px; color-scheme: dark; }
+.stage.veil { background: rgba(15,8,6,.72); }
+.book3d .leaf { inset: 3px 6px; background: linear-gradient(90deg, #e9ddc6, #fffaf0 18%); transform-origin: left center; border-radius: 2px 8px 8px 2px; box-shadow: 0 0 6px rgba(0,0,0,.18); }
