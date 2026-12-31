@@ -1,5 +1,5 @@
 // Inkfold service worker — makes the whole app work offline.
-const VERSION = 'inkfold-v1.7.1-themes-family-shelf2';
+const VERSION = 'inkfold-v1.7.1-themes-family-shelf3';
 const SOUNDS = 'inkfold-sounds';
 const SHELL = [
   './', './index.html', './styles.css', './manifest.webmanifest',
@@ -20,7 +20,7 @@ const FONT_CSS = 'https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@4
 self.addEventListener('install', e => {
   e.waitUntil((async () => {
     const cache = await caches.open(VERSION);
-    await cache.addAll(SHELL);
+    await cache.addAll(SHELL.map(u => new Request(u, { cache: 'reload' }))); // skip the browser's stale copies
     await Promise.all([...LIBS, FONT_CSS].map(u => cache.add(new Request(u, { mode: 'cors' })).catch(() => {})));
   })());
 });
