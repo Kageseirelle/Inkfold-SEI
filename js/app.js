@@ -224,7 +224,7 @@ async function swing(book, open, st2, level) {
   book.classList.add('open');
   const front = book.querySelector('.b3-front');
   if (level) {
-    const fold = (a, b, easing) => front.animate([a, b].map(x => ({ transform: `scaleX(${x})` })), { duration: 420, easing, fill: 'forwards' }).finished;
+    const fold = (a, b, easing) => front.animate([a, b].map(x => ({ transform: `translateZ(calc(var(--T) / 2)) scaleX(${x})` })), { duration: 560, easing, fill: 'forwards' }).finished;
     await fold(1, 0, 'ease-in'); front.classList.add('inside'); return fold(0, -1, 'ease-out');
   }
   const turn = (a, b, easing) => front.animate([a, b].map(d => ({ transform: `translateZ(calc(var(--T) / 2)) rotateY(${d}deg)` })), { duration: 480, easing, fill: 'forwards' }).finished;
@@ -328,13 +328,13 @@ function pullBook(spine, p, st) {
       Object.assign(book.style, { position: 'absolute', left: (innerWidth - parseFloat(book.style.width)) / 2 + 'px', top: (innerHeight - parseFloat(book.style.height)) / 2 + 'px' });
       const page = book.getBoundingClientRect();
       const inner = book.querySelector('.b3-front'); inner.getAnimations().forEach(a => a.cancel());
-      book.classList.add('open', 'no-page'); inner.classList.add('inside'); inner.animate([{ transform: 'scaleX(-1)' }], { duration: 1, fill: 'forwards' });
+      book.classList.add('open', 'no-page'); inner.classList.add('inside'); inner.animate([{ transform: 'translateZ(calc(var(--T) / 2)) scaleX(-1)' }], { duration: 1, fill: 'forwards' });
       root.classList.add('booked');
       await root.animate([{ transform: 'none' }, { transform: over(page) }], { duration: 800, easing: EASE, fill: 'forwards' }).finished;
       book.classList.remove('no-page'); back.style.zIndex = 1000; root.style.visibility = 'hidden';
-      await inner.animate([{ transform: 'scaleX(-1)' }, { transform: 'scaleX(0)' }], { duration: 420, fill: 'forwards' }).finished;
+      await inner.animate([{ transform: 'translateZ(calc(var(--T) / 2)) scaleX(-1)' }, { transform: 'translateZ(calc(var(--T) / 2)) scaleX(0)' }], { duration: 420, fill: 'forwards' }).finished;
       inner.classList.remove('inside');
-      await inner.animate([{ transform: 'scaleX(0)' }, { transform: 'scaleX(1)' }], { duration: 420, fill: 'forwards' }).finished;
+      await inner.animate([{ transform: 'translateZ(calc(var(--T) / 2)) scaleX(0)' }, { transform: 'translateZ(calc(var(--T) / 2)) scaleX(1)' }], { duration: 420, fill: 'forwards' }).finished;
       inner.getAnimations().forEach(a => a.cancel()); book.classList.remove('open');
       finish();
       back.classList.remove('veil'); state.ghost = back; state.returning = p.id;
