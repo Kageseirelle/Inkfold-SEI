@@ -1,9 +1,9 @@
 // Inkfold service worker — makes the whole app work offline.
-const VERSION = 'inkfold-v1.7.1-themes-family-shelf6';
+const VERSION = 'inkfold-v1.7.1-themes-family-shelf7';
 const SOUNDS = 'inkfold-sounds';
 const SHELL = [
   './', './index.html', './styles.css', './manifest.webmanifest',
-  './js/app.js', './js/db.js', './js/model.js', './js/text.js', './js/io.js', './js/sync.js', './js/libs.js', './js/ui.js', './js/stats.js', './js/sound.js', './js/board.js', './js/bible.js', './js/relmap.js', './js/revise.js', './js/screenplay.js', './js/modes.js', './js/timeline.js', './js/compile.js', './js/security.js', './js/palette.js', './js/images.js', './js/series.js', './js/level.js', './js/maps.js', './js/mapfold.js', './js/reader.js', './js/family.js', './js/scene.js', './js/anim.js',
+  './js/app.js', './js/db.js', './js/model.js', './js/text.js', './js/io.js', './js/sync.js', './js/libs.js', './js/ui.js', './js/stats.js', './js/sound.js', './js/board.js', './js/bible.js', './js/relmap.js', './js/revise.js', './js/screenplay.js', './js/modes.js', './js/timeline.js', './js/compile.js', './js/security.js', './js/palette.js', './js/images.js', './js/series.js', './js/level.js', './js/maps.js', './js/mapfold.js', './js/reader.js', './js/family.js', './js/scene.js', './js/anim.js', './js/appearance.js',
   './icons/icon.svg', './icons/icon-192.png', './icons/icon-512.png', './icons/maskable-512.png', './icons/apple-touch-icon.png',
 ];
 // Libraries used by import/export/sync. Cached up front so they work offline too.

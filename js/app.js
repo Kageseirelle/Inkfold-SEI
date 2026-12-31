@@ -4,7 +4,8 @@ import { COVERS, buildTree, flatScenes, newProjectRecord, newChapter, newScene, 
 import * as stats from './stats.js';
 import * as sound from './sound.js';
 import { book3d, reversed, over, calm, EASE } from './anim.js';
-import { libraryScene, backdropButton } from './scene.js';
+import { appearanceButton } from './appearance.js';
+import { libraryScene } from './scene.js';
 import { initReader, openReader, closeReader } from './reader.js';
 import { initBoard, renderBoard, renderOutline, sceneDetails, labelMenu } from './board.js';
 import { initBible, renderBible, nameIndex, nameRegex, hoverCardFor, hideHover, relSheet, KINDS } from './bible.js';
@@ -164,7 +165,7 @@ async function renderLibrary() {
     const i = projects.findIndex(p => p.id === state.returning); state.returning = null;
     if (i >= 0) requestAnimationFrame(() => reshelve(projects[i], pstats[i]));
   }
-  backdropButton($('.lib-hero-actions', lib));
+  appearanceButton($('.lib-hero-actions', lib));
   applySettings();
   lib.onclick = async e => {
     const b = e.target.closest('[data-act], [data-book], [data-open], [data-series], [data-series-add]');
@@ -203,7 +204,9 @@ function spineHtml(p, st) {
 }
 function makeBook(spine, p, st) {
   const tmp = document.createElement('div'); tmp.innerHTML = coverHtml(p, st);
-  return book3d(spine, tmp.querySelector('.cover'), (COVERS[p.cover % COVERS.length] || COVERS[0]).bg);
+  const book = book3d(spine, tmp.querySelector('.cover'), (COVERS[p.cover % COVERS.length] || COVERS[0]).bg);
+  if (p.backImage) book.querySelector('.b3-back').style.backgroundImage = `url('${p.backImage}')`;
+  return book;
 }
 const stage = book => { const d = document.createElement('div'); d.className = 'stage'; d.appendChild(book); document.body.appendChild(d); return d; };
 // the cover turns in two halves; once edge-on it drops behind the page so its inside never covers it
@@ -221,9 +224,15 @@ function pullBook(spine, p, st) {
     <div class="p-panel"><h2>${esc(p.title)}</h2><p class="p-meta">${num(st.words)} words · ${ago(p.lastEdited || p.updatedAt)}</p>
     <p class="p-sum">${esc(p.summary || 'No summary yet. You can add one in the book’s details.')}</p>
     <div class="p-btns">${modeOf(p) === 'screenplay' ? '' : '<button class="btn btn-quiet" data-x="read">Preview as reader</button>'}<button class="btn btn-primary" data-x="edit">Edit book</button></div>
-    <div class="p-spine"><button class="chip" data-x="spine">Upload spine</button>${p.spineImage ? '<button class="chip" data-x="unspine">Remove spine</button>' : ''}<small>Best size: 300 × 1200 px (1:4), PNG or JPG. Other shapes are center-cropped. Include the title in your art.</small></div></div>`;
+    <details class="p-art"><summary class="chip">Edit book appearance</summary>
+      <div class="art"><b>Front cover</b><small>800 × 1200 px (2:3)</small><button class="chip" data-x="art" data-k="coverImage">Upload</button>${p.coverImage ? '<button class="chip" data-x="unart" data-k="coverImage">Remove</button>' : ''}</div>
+      <div class="art">${COVERS.map((c, i) => `<button class="sw" data-x="colour" data-i="${i}" style="background:${c.bg}" aria-label="${c.name}"></button>`).join('')}</div>
+      <div class="art"><b>Spine</b><small>300 × 1200 px (1:4)</small><button class="chip" data-x="art" data-k="spineImage">Upload</button>${p.spineImage ? '<button class="chip" data-x="unart" data-k="spineImage">Remove</button>' : ''}</div>
+      <div class="art"><b>Back cover</b><small>800 × 1200 px (2:3)</small><button class="chip" data-x="art" data-k="backImage">Upload</button>${p.backImage ? '<button class="chip" data-x="unart" data-k="backImage">Remove</button>' : ''}</div>
+      <small>PNG or JPG. Other shapes are center-cropped.</small></details></div></div>`;
   const book = makeBook(spine, p, st), slot = d.querySelector('.p-cover'), panel = d.querySelector('.p-panel');
   slot.appendChild(book); document.body.appendChild(d); d.showModal();
+  const faceFront = turnable(book);
   const fly = book.path(); spine.style.visibility = 'hidden';
   if (!calm()) { book.animate(fly, { duration: 1200, easing: EASE });
     panel.animate([{ opacity: 0, transform: 'translateY(24px)' }, { opacity: 1, transform: 'none' }], { duration: 500, delay: 700, easing: EASE, fill: 'backwards' }); }
@@ -231,6 +240,7 @@ function pullBook(spine, p, st) {
   const shut = () => { d.close(); d.remove(); spine.style.visibility = ''; };
   const putBack = async () => {
     if (busy) return; busy = true;
+    await faceFront();
     if (!calm()) { d.animate([{ opacity: 1 }, { opacity: 0 }], { pseudoElement: '::backdrop', duration: 1100, fill: 'forwards' });
       panel.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 200, fill: 'forwards' });
       await book.animate(reversed(book.path()), { duration: 1100, easing: EASE, fill: 'forwards' }).finished; }
@@ -262,9 +272,11 @@ function pullBook(spine, p, st) {
     const x = e.target.closest('[data-x]')?.dataset.x;
     if (!x) { if (e.target === d) putBack(); return; }
     if (busy) return;
-    if (x === 'spine') return pickSpine(p, shut);
+    if (x === 'art') return pickArt(p, e.target.dataset.k, shut);
+    if (x === 'unart') { shut(); delete p[e.target.dataset.k]; return saveSpine(p); }
+    if (x === 'colour') { shut(); p.cover = +e.target.dataset.i; delete p.coverImage; return saveSpine(p); }
     if (x === 'close') return putBack();
-    if (x === 'unspine') { shut(); delete p.spineImage; return saveSpine(p); }
+    await faceFront();
     state.returning = p.id;
     if (x === 'edit') { if (calm()) { shut(); return openProject(p.id); } busy = true; return openEditor(); }
     if (busy) return; busy = true;
@@ -335,19 +347,34 @@ async function reshelve(p, st) {
   st2.remove(); spine.style.visibility = '';
 }
 async function saveSpine(p) { touch(p); await db.put('projects', p); renderLibrary(); }
-function pickSpine(p, done) {
+function pickArt(p, key, done) {
   const input = Object.assign(document.createElement('input'), { type: 'file', accept: 'image/*' });
   input.onchange = async () => {
     try {
-      const img = await createImageBitmap(input.files[0]);
-      const cv = Object.assign(document.createElement('canvas'), { width: 300, height: 1200 });
-      const k = Math.max(300 / img.width, 1200 / img.height);
-      cv.getContext('2d').drawImage(img, (300 - img.width * k) / 2, (1200 - img.height * k) / 2, img.width * k, img.height * k);
-      p.spineImage = cv.toDataURL('image/webp', .85);
+      const img = await createImageBitmap(input.files[0]), W = key === 'spineImage' ? 300 : 800;
+      const cv = Object.assign(document.createElement('canvas'), { width: W, height: 1200 });
+      const k = Math.max(W / img.width, 1200 / img.height);
+      cv.getContext('2d').drawImage(img, (W - img.width * k) / 2, (1200 - img.height * k) / 2, img.width * k, img.height * k);
+      p[key] = cv.toDataURL('image/webp', .85);
       done(); await saveSpine(p);
     } catch (err) { errorToast(err); }
   };
   input.click();
+}
+// hold the left button (or a finger) on the book and drag to turn it
+function turnable(book) {
+  let rx = 0, ry = 0, from = null;
+  const show = () => { book.style.transform = `rotateX(${rx}deg) rotateY(${ry}deg)`; };
+  book.addEventListener('pointerdown', e => { if (e.button) return; e.preventDefault(); book.getAnimations().forEach(a => a.finish()); from = [e.clientX, e.clientY, rx, ry]; book.setPointerCapture(e.pointerId); });
+  book.addEventListener('pointermove', e => { if (!from) return; ry = from[3] + (e.clientX - from[0]) * .6; rx = from[2] - (e.clientY - from[1]) * .6; show(); });
+  ['pointerup', 'pointercancel'].forEach(t => book.addEventListener(t, () => { from = null; }));
+  // face the front again before the book goes anywhere
+  return async () => {
+    if (!book.style.transform) return;
+    const near = a => ((a % 360) + 540) % 360 - 180;
+    const a = book.animate([{ transform: `rotateX(${near(rx)}deg) rotateY(${near(ry)}deg)` }, { transform: 'rotateX(0deg) rotateY(0deg)' }], { duration: 350, easing: EASE });
+    book.style.transform = ''; rx = ry = 0; await a.finished;
+  };
 }
 
 // ---------- Welcome back ----------

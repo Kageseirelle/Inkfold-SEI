@@ -1979,3 +1979,22 @@ body.reading { overflow: hidden; }
   color: var(--text); background: var(--bg) radial-gradient(rgba(242,154,184,.09) 1.5px, transparent 2px) 0 0 / 26px 26px; color-scheme: dark; }
 .stage.veil { background: rgba(15,8,6,.72); }
 .book3d .leaf { inset: 3px 6px; background: linear-gradient(90deg, #e9ddc6, #fffaf0 18%); transform-origin: left center; border-radius: 2px 8px 8px 2px; box-shadow: 0 0 6px rgba(0,0,0,.18); }
+
+.pulled .book3d { cursor: grab; touch-action: none; user-select: none; }
+.pulled .book3d:active { cursor: grabbing; }
+.book3d .b3-back { background-size: cover; }
+.book3d .b3-bottom { height: var(--T); left: 0; right: 4px; bottom: calc(var(--T) / -2 + 4px); transform: rotateX(-90deg); background: repeating-linear-gradient(#f6ecd8 0 2px, #cdbd9d 2px 3px); }
+.book3d.no-page .b3-bottom { visibility: hidden; }
+.cover-edit-side, #pd-thumb { display: none !important; }
+.p-art { margin-top: 12px; } .p-art summary { display: inline-block; cursor: pointer; }
+.art { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; justify-content: center; margin: 8px 0; }
+.sw { width: 24px; height: 24px; border-radius: 50%; border: 2px solid var(--line); cursor: pointer; }
+.pulled .p-panel { max-height: 48vh; overflow: auto; }
+.look { width: min(460px, 94vw); border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); color: var(--text); padding: 18px; }
+.lk { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 10px 0; } .lk b { width: 120px; }
+.lk select { padding: 6px; border-radius: 8px; background: var(--raise); color: var(--text); border: 1px solid var(--line); }
+.my-bg { position: fixed; inset: 0; z-index: -1; pointer-events: none; }
+.my-media { width: 100%; height: 100%; object-fit: cover; }
+[data-backdrop] body { background: transparent; }
+[data-backdrop] .scene { display: none !important; }
+[data-backdrop] .lib-hero { background: color-mix(in srgb, var(--surface) 82%, transparent); padding: 14px 18px; border-radius: var(--radius); }

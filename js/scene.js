@@ -78,22 +78,3 @@ export function libraryScene() {
   return el;
 }
 
-// Your own photo as the backdrop. Transparent areas (a cut-out window) show the animated garden behind it.
-const photoDb = () => new Promise((ok, no) => { const q = indexedDB.open('inkfold-backdrop', 1); q.onupgradeneeded = () => q.result.createObjectStore('p'); q.onsuccess = () => ok(q.result); q.onerror = () => no(q.error); });
-const tx = async (mode, fn) => { const db = await photoDb(); return new Promise((ok, no) => { const q = fn(db.transaction('p', mode).objectStore('p')); q.onsuccess = () => ok(q.result); q.onerror = () => no(q.error); }); };
-let url;
-async function showPhoto() {
-  const blob = await tx('readonly', s => s.get('photo'));
-  el.querySelector('.photo')?.remove(); if (url) URL.revokeObjectURL(url);
-  if (!blob) return;
-  url = URL.createObjectURL(blob);
-  el.appendChild(Object.assign(document.createElement('img'), { className: 'photo', src: url, alt: '' }));
-}
-export function backdropButton(bar) {
-  if (!bar) return;
-  const add = (text, run) => { const b = Object.assign(document.createElement('button'), { className: 'btn btn-quiet backdrop-btn', textContent: text }); b.onclick = run; bar.appendChild(b); };
-  add('Use my photo', () => { const i = Object.assign(document.createElement('input'), { type: 'file', accept: 'image/*' });
-    i.onchange = async () => { await tx('readwrite', s => s.put(i.files[0], 'photo')); showPhoto(); }; i.click(); });
-  add('Default room', async () => { await tx('readwrite', s => s.delete('photo')); showPhoto(); });
-  showPhoto();
-}

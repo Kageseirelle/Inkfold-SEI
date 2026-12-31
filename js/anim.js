@@ -7,7 +7,7 @@ export function book3d(spine, cover, color) {
   const el = document.createElement('div'); el.className = 'book3d';
   el.style.cssText = `width:${W}px;height:${H}px;--T:${T}px;--W:${W}px;--c:${color}`;
   const face = n => el.appendChild(Object.assign(document.createElement('div'), { className: 'f b3-' + n }));
-  face('back'); face('fore'); face('top'); face('page');
+  face('back'); face('fore'); face('top'); face('bottom'); face('page');
   const side = face('side'), copy = spine.cloneNode(true);
   copy.removeAttribute('data-book'); copy.style.visibility = 'visible'; copy.tabIndex = -1;
   Object.assign(copy.style, { width: sw + 'px', height: sh + 'px', transform: `scale(${1 / k})` });
