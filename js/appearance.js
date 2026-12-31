@@ -3,7 +3,8 @@ const open = () => new Promise((ok, no) => { const q = indexedDB.open('inkfold-b
 const tx = async (mode, fn) => { const db = await open(); return new Promise((ok, no) => { const q = fn(db.transaction('p', mode).objectStore('p')); q.onsuccess = () => ok(q.result); q.onerror = () => no(q.error); }); };
 const get = k => tx('readonly', s => s.get(k)), put = (k, v) => tx('readwrite', s => s.put(v, k));
 const FONTS = { 'Theme default': '', Hanken: "'Hanken Grotesk'", Literata: "'Literata'", Newsreader: "'Newsreader'", 'EB Garamond': "'EB Garamond'", Parisienne: "'Parisienne'", Typewriter: "'Courier Prime'" };
-let look = {}, url = '', media = null;
+let look = {}, url = '', media = null, active = null;
+const blank = () => ({ place: look.place });
 function makeMedia(blob) {
   const m = document.createElement(blob.type.startsWith('video') ? 'video' : 'img');
   if (m.tagName === 'VIDEO') Object.assign(m, { muted: true, loop: true, autoplay: true, playsInline: true });
@@ -52,7 +53,7 @@ function palette() {
 }
 let hooks;
 async function applyPreset(x) {
-  look = { ...x.look }; await put('look', look);
+  look = { ...x.look }; active = x.name; await put('look', look); await put('active', active);
   if (x.blob) await put('photo', x.blob); else await tx('readwrite', s => s.delete('photo'));
   await hooks.pick(x.theme); paint(); await showMedia();
 }
@@ -65,39 +66,51 @@ export async function openThemes(h) {
     const row = (k, label) => `<div class="lk"><b>${label}</b><input type="color" data-k="${k}" value="${look[k] || '#888888'}">${drop ? `<button class="chip" data-drop="${k}">Eyedropper</button>` : ''}
       <span>${sw.map(c => `<button class="sw" data-k="${k}" data-c="${c}" style="background:${c}" aria-label="Use ${c}"></button>`).join('')}</span></div>`;
     d.innerHTML = `<h3>Themes</h3>
-      <div class="lk themes">${hooks.list.map(([k, name, a, , c]) => `<button class="chip ${hooks.current() === k ? 'on' : ''}" data-theme-pick="${k}"><i style="background:linear-gradient(135deg,${a} 50%,${c} 0)"></i>${name}</button>`).join('')}</div>
+      <div class="lk themes">${hooks.list.map(([k, name, a, , c]) => `<button class="chip ${!active && hooks.current() === k ? 'on' : ''}" data-theme-pick="${k}"><i style="background:linear-gradient(135deg,${a} 50%,${c} 0)"></i>${name}</button>`).join('')}</div>
       <div class="lk"><b>My presets</b>${presets.map((x, i) => `<span><button class="chip" data-use="${i}"></button><button class="chip" data-del="${i}" aria-label="Delete preset">✕</button></span>`).join('') || '<small>None saved yet.</small>'}</div>
       <div class="lk"><input class="input name" maxlength="30" placeholder="Name this look" style="flex:1"><button class="chip" data-a="save">Save preset</button></div>
       <div class="lk"><b>Background</b><button class="chip" data-a="file">Upload picture, GIF or video</button><button class="chip" data-a="none">Remove</button></div>
       <div class="lk"><b>Show it</b><select data-k="place"><option value="">Full screen</option><option value="window">Behind the library window</option></select></div>
       <div class="lk"><b>Font</b><select data-k="font">${Object.keys(FONTS).map(f => `<option>${f}</option>`).join('')}</select></div>
       ${row('text', 'Font colour')}${row('panel', 'Panels and page')}${row('accent', 'Accent')}
+      <p>Built-in themes are never changed. Editing a font or colour saves it to a preset of yours.</p>
       <p>The swatches are picked from your background. “Behind the window” needs the Cozy Library theme.</p>
-      <div class="lk"><button class="btn btn-quiet" data-a="reset">Reset colours and font</button><button class="btn btn-primary" data-a="done">Done</button></div>`;
-    d.querySelectorAll('[data-use]').forEach(b => { b.textContent = presets[b.dataset.use].name; });
+      <div class="lk"><button class="btn btn-quiet" data-a="reset">Back to the built-in theme</button><button class="btn btn-primary" data-a="done">Done</button></div>`;
+    d.querySelectorAll('[data-use]').forEach(b => { b.textContent = presets[b.dataset.use].name; b.classList.toggle('on', b.textContent === active); });
     d.querySelector('[data-k=place]').value = look.place || ''; d.querySelector('[data-k=font]').value = look.font || 'Theme default';
     if (media && media.readyState !== undefined && media.readyState < 2) media.addEventListener('loadeddata', draw, { once: true });
     else if (media && media.complete === false) media.addEventListener('load', draw, { once: true });
   };
-  const set = async (k, val) => { look[k] = val; await put('look', look); paint(); if (k === 'place') await showMedia(); draw(); };
+  // editing a font or colour on a built-in theme starts a new preset instead of changing that theme
+  const set = async (k, val) => {
+    look[k] = val;
+    if (k !== 'place') {
+      let x = presets.find(x => x.name === active);
+      if (!x) { let n = 1; while (presets.some(x => x.name === `My theme ${n}`)) n++; x = { name: `My theme ${n}`, theme: hooks.current(), blob: await get('photo') }; presets.push(x); active = x.name; await put('active', active); }
+      x.look = { ...look }; await put('presets', presets);
+    }
+    await put('look', look); paint(); if (k === 'place') await showMedia(); draw();
+  };
+  const builtIn = async () => { active = null; look = blank(); await put('active', null); await put('look', look); paint(); };
+  const keepPhoto = async () => { const x = presets.find(x => x.name === active); if (x) { x.blob = await get('photo'); await put('presets', presets); } };
   d.onchange = e => e.target.dataset.k && set(e.target.dataset.k, e.target.value);
   d.onclick = async e => {
     const t = (e.target.closest('button') || e.target).dataset;
-    if (t.themePick) { await hooks.pick(t.themePick); draw(); }
+    if (t.themePick) { await builtIn(); await hooks.pick(t.themePick); draw(); }
     else if (t.use) { await applyPreset(presets[t.use]); draw(); }
-    else if (t.del) { presets.splice(t.del, 1); await put('presets', presets); draw(); }
+    else if (t.del) { const [gone] = presets.splice(t.del, 1); await put('presets', presets); if (gone.name === active) await builtIn(); draw(); }
     else if (t.a === 'save') {
       const name = d.querySelector('.name').value.trim() || `My theme ${presets.length + 1}`;
       presets = presets.filter(x => x.name !== name).concat({ name, theme: hooks.current(), look: { ...look }, blob: await get('photo') });
-      await put('presets', presets); draw();
+      active = name; await put('active', active); await put('presets', presets); draw();
     }
     else if (t.c) set(t.k, t.c);
     else if (t.drop) { try { const r = await new window.EyeDropper().open(); set(t.drop, r.sRGBHex); } catch { /* cancelled */ } }
     else if (t.a === 'done') { d.close(); d.remove(); }
-    else if (t.a === 'reset') { look = { place: look.place }; await put('look', look); paint(); draw(); }
-    else if (t.a === 'none') { await tx('readwrite', s => s.delete('photo')); await showMedia(); draw(); }
+    else if (t.a === 'reset') { await builtIn(); draw(); }
+    else if (t.a === 'none') { await tx('readwrite', s => s.delete('photo')); await keepPhoto(); await showMedia(); draw(); }
     else if (t.a === 'file') { const i = Object.assign(document.createElement('input'), { type: 'file', accept: 'image/*,video/mp4,video/webm' });
-      i.onchange = async () => { await put('photo', i.files[0]); await showMedia(); draw(); }; i.click(); }
+      i.onchange = async () => { await put('photo', i.files[0]); await keepPhoto(); await showMedia(); draw(); }; i.click(); }
   };
   d.addEventListener('close', () => d.remove());
   document.body.appendChild(d); draw(); d.showModal();
@@ -108,5 +121,14 @@ export function appearanceButton(bar, h) {
   if (!bar) return;
   const b = Object.assign(document.createElement('button'), { className: 'btn btn-quiet', textContent: 'Themes' });
   b.onclick = () => openThemes(); bar.appendChild(b);
-  loaded ||= get('look').then(v => { look = v || {}; paint(); return showMedia(); });
+  loaded ||= (async () => {
+    look = (await get('look')) || {}; active = (await get('active')) || null;
+    // colours chosen before this update become a preset of their own
+    if (!active && (look.font || look.text || look.panel || look.accent)) {
+      const presets = (await get('presets')) || [];
+      presets.push({ name: 'My custom look', theme: hooks.current(), look: { ...look }, blob: await get('photo') });
+      active = 'My custom look'; await put('presets', presets); await put('active', active);
+    }
+    paint(); await showMedia();
+  })();
 }

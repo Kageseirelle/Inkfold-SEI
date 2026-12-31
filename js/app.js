@@ -91,6 +91,7 @@ async function renderLibrary() {
   const seriesList = everything.filter(series.isSeries).sort((a, b) => (a.title || '').localeCompare(b.title || ''));
   const projects = everything.filter(p => !series.isSeries(p))
     .sort((a, b) => (b.lastEdited || b.updatedAt) - (a.lastEdited || a.updatedAt));
+  projects.sort((a, b) => (a.shelfOrder ?? 1e9) - (b.shelfOrder ?? 1e9));
   state.projects = projects;
   const pstats = await Promise.all(projects.map(p => projectStats(p.id)));
   const total = pstats.reduce((s, x) => s + x.words, 0);
@@ -163,6 +164,7 @@ async function renderLibrary() {
     if (i >= 0) requestAnimationFrame(() => reshelve(projects[i], pstats[i]));
   }
   appearanceButton($('.lib-hero-actions', lib), themeHooks);
+  arrangeShelves(lib, projects);
   applySettings();
   lib.onclick = async e => {
     const b = e.target.closest('[data-act], [data-book], [data-open], [data-series], [data-series-add]');
@@ -210,9 +212,13 @@ function makeBook(spine, p, st) {
 }
 const stage = book => { const d = document.createElement('div'); d.className = 'stage'; d.appendChild(book); document.body.appendChild(d); return d; };
 // the cover turns in two halves; once edge-on it drops behind the page so its inside never covers it
-async function swing(book, open, st2) {
+async function swing(book, open, st2, level) {
   book.classList.add('open');
   const front = book.querySelector('.b3-front');
+  if (level) {
+    const fold = (a, b, easing) => front.animate([a, b].map(x => ({ transform: `scaleX(${x})` })), { duration: 420, easing, fill: 'forwards' }).finished;
+    await fold(1, 0, 'ease-in'); front.classList.add('inside'); return fold(0, -1, 'ease-out');
+  }
   const turn = (a, b, easing) => front.animate([a, b].map(d => ({ transform: `translateZ(calc(var(--T) / 2)) rotateY(${d}deg)` })), { duration: 480, easing, fill: 'forwards' }).finished;
   if (open) { await turn(0, -90, 'ease-in'); if (st2) st2.style.zIndex = 60; front.classList.add('inside'); await turn(-90, -165, 'ease-out'); }
   else { await turn(-165, -90, 'ease-in'); if (st2) st2.style.zIndex = 70; front.classList.remove('inside'); await turn(-90, 0, 'ease-out'); }
@@ -287,13 +293,14 @@ function pullBook(spine, p, st) {
     if (state.project?.id !== p.id || $('#workspace').hidden) return st2?.remove();
     await openReader();
     if (st2) {
-      await swing(book, true);
+      st2.style.perspective = 'none';
+      await swing(book, true, null, true);
       const r = book.getBoundingClientRect(), flat = st2.appendChild(document.createElement('div'));
       flat.className = 'flipper';
-      flat.style.cssText = `left:${r.left}px;top:${r.top + 4}px;width:${r.width - 6}px;height:${r.height - 8}px`;
+      flat.style.cssText = `left:${r.left}px;top:${r.top}px;width:${r.width}px;height:${r.height}px`;
       await Promise.all(Array.from({ length: 7 }, (_, i) => {
         const leaf = flat.appendChild(Object.assign(document.createElement('div'), { className: 'leaf' }));
-        return leaf.animate([{ transform: 'rotateY(0deg)' }, { transform: 'rotateY(-180deg)' }], { duration: 480, delay: i * 140, easing: 'ease-in-out', fill: 'forwards' }).finished;
+        return leaf.animate([{ transform: 'scaleX(1)' }, { transform: 'scaleX(0)', filter: 'brightness(.86)' }, { transform: 'scaleX(-1)' }], { duration: 480, delay: i * 140, easing: 'ease-in-out', fill: 'forwards' }).finished;
       }));
       await st2.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 500, fill: 'forwards' }).finished; st2.remove();
     }
@@ -382,6 +389,85 @@ function turnable(book) {
     book.style.transform = ''; rx = ry = 0; await a.finished;
   };
 }
+
+// ---------- Arranging and selecting books ----------
+function arrangeShelves(lib, projects) {
+  const byId = id => projects.find(p => p.id === id), picked = new Set();
+  let selecting = false, drag = null, swallow = false;
+  const bar = Object.assign(document.createElement('div'), { className: 'pickbar', hidden: true });
+  bar.innerHTML = '<span></span><button class="btn btn-quiet btn-sm" data-p="all">Select all</button><button class="btn btn-primary btn-sm" data-p="delete">Delete</button><button class="btn btn-quiet btn-sm" data-p="done">Cancel</button>';
+  lib.appendChild(bar);
+  const select = Object.assign(document.createElement('button'), { className: 'btn btn-quiet', textContent: 'Select books' });
+  $('.lib-hero-actions', lib).appendChild(select);
+  const books = () => $$('[data-book]', lib);
+  const show = () => {
+    bar.hidden = !selecting;
+    books().forEach(b => { b.classList.toggle('picked', picked.has(b.dataset.book)); selecting ? b.setAttribute('aria-pressed', picked.has(b.dataset.book)) : b.removeAttribute('aria-pressed'); });
+    bar.querySelector('span').textContent = `${picked.size} selected`;
+    bar.querySelector('[data-p=delete]').disabled = !picked.size;
+  };
+  const stop = () => { selecting = false; picked.clear(); show(); };
+  select.onclick = () => { selecting = !selecting; picked.clear(); show(); };
+  bar.onclick = async e => {
+    e.stopPropagation();
+    const a = e.target.closest('[data-p]')?.dataset.p;
+    if (a === 'done') stop();
+    if (a === 'all') { books().forEach(b => picked.add(b.dataset.book)); show(); }
+    if (a !== 'delete' || !picked.size) return;
+    const list = [...picked].map(byId);
+    const ok = await confirmSheet({ title: `Move ${list.length} book${list.length === 1 ? '' : 's'} to Trash?`, sub: `${list.map(p => `“${esc(p.title)}”`).join(', ')} will stay in Trash for 30 days. You can restore from Settings.`, confirm: 'Move to Trash', danger: true });
+    if (!ok) return;
+    for (const p of list) { p.deleted = true; p.deletedAt = Date.now(); touch(p); await db.put('projects', p); }
+    renderLibrary();
+    toast(`${list.length} moved to Trash`, { label: 'Undo', run: async () => { for (const p of list) { p.deleted = false; delete p.deletedAt; touch(p); await db.put('projects', p); } renderLibrary(); } });
+  };
+  lib.addEventListener('click', e => {
+    const b = e.target.closest('[data-book]');
+    if (!swallow && !(selecting && b)) return;
+    e.stopImmediatePropagation(); e.preventDefault();
+    if (swallow) { swallow = false; return; }
+    const id = b.dataset.book; picked.has(id) ? picked.delete(id) : picked.add(id); show();
+  }, { capture: true, signal: shelfSignal() });
+  // drag a spine to move it along its shelf (on touch screens, press and hold first)
+  books().forEach(spine => {
+    spine.draggable = false;
+    spine.oncontextmenu = e => e.preventDefault();
+    spine.addEventListener('touchmove', e => { if (drag?.ready) e.preventDefault(); }, { passive: false });
+    spine.onpointerdown = e => {
+      if (e.button || selecting) return;
+      swallow = false;
+      drag = { x: e.clientX, y: e.clientY, ready: e.pointerType !== 'touch', moved: false };
+      if (!drag.ready) drag.timer = setTimeout(() => { if (drag) { drag.ready = true; spine.classList.add('lifted'); spine.setPointerCapture(e.pointerId); } }, 350);
+    };
+    spine.onpointermove = e => {
+      if (!drag) return;
+      const far = Math.hypot(e.clientX - drag.x, e.clientY - drag.y) > 8;
+      if (!drag.ready) { if (far) { clearTimeout(drag.timer); drag = null; } return; }
+      if (!drag.moved && !far) return;
+      if (!drag.moved) { drag.moved = true; spine.classList.add('lifted'); spine.setPointerCapture(e.pointerId); }
+      const over = document.elementsFromPoint(e.clientX, e.clientY).find(n => n !== spine && n.matches('[data-book]') && n.parentNode === spine.parentNode);
+      if (!over) return;
+      const r = over.getBoundingClientRect();
+      const before = e.clientX < r.left + r.width / 2 ? over : over.nextSibling;
+      if (before !== spine && before !== spine.nextSibling) { spine.parentNode.insertBefore(spine, before); spine.setPointerCapture(e.pointerId); }
+    };
+    spine.onpointerup = spine.onpointercancel = async () => {
+      if (!drag) return;
+      clearTimeout(drag.timer); const moved = drag.moved; drag = null; spine.classList.remove('lifted');
+      if (!moved) return;
+      swallow = true; setTimeout(() => { swallow = false; }, 50);
+      const shelf = spine.parentNode, series = !!$('[data-series-add]', shelf);
+      const ids = $$('[data-book]', shelf).map(n => n.dataset.book);
+      for (let i = 0; i < ids.length; i++) {
+        const p = byId(ids[i]), key = series ? 'seriesOrder' : 'shelfOrder';
+        if (p[key] !== i + 1) { p[key] = i + 1; touch(p); await db.put('projects', p); }
+      }
+      renderLibrary();
+    };
+  });
+}
+let shelfAbort;
+function shelfSignal() { shelfAbort?.abort(); shelfAbort = new AbortController(); return shelfAbort.signal; }
 
 // ---------- Welcome back ----------
 const greeting = () => { const h = new Date().getHours(); return h < 5 ? 'Late night' : h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening'; };
