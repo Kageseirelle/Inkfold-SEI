@@ -158,6 +158,10 @@ async function renderLibrary() {
   </div>`;
 
   lib.prepend(libraryScene());
+  if (state.returning && !lib.hidden) {
+    const i = projects.findIndex(p => p.id === state.returning); state.returning = null;
+    if (i >= 0) requestAnimationFrame(() => reshelve(projects[i], pstats[i]));
+  }
   applySettings();
   lib.onclick = async e => {
     const b = e.target.closest('[data-act], [data-book], [data-open], [data-series], [data-series-add]');
@@ -194,8 +198,28 @@ function spineHtml(p, st) {
   return `<button class="spine" data-book="${p.id}" style="--cbg:${c.bg};--cfg:${c.fg};height:${h}px;width:${w}px" aria-label="${esc(p.title)}" title="${esc(p.title)}">
     <span class="sp-title">${esc(p.title)}</span>${p.enc ? icon('lock') : ''}<span class="sp-author">${esc(p.author || '')}</span></button>`;
 }
+const EASE = 'cubic-bezier(.33,0,.2,1)';
+const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+// keyframes that take a cover from its spine on the shelf (edge on) to where it sits
+function flight(spine, cover) {
+  const f = spine.getBoundingClientRect(), t = cover.getBoundingClientRect();
+  const dx = f.left + f.width / 2 - t.left - t.width / 2, dy = f.top + f.height / 2 - t.top - t.height / 2, k = f.height / t.height;
+  return [{ transform: `translate(${dx}px, ${dy}px) perspective(1100px) scale(${k}) rotateY(90deg)` },
+    { transform: `translate(${dx * .72}px, ${dy * .72 - 30}px) perspective(1100px) scale(${k * 1.12}) rotateY(62deg)`, offset: .3 },
+    { transform: 'translate(0px, 0px) perspective(1100px) scale(1) rotateY(0deg)' }];
+}
+// after editing or reading, the book flies from the middle of the screen back into its place
+async function reshelve(p, st) {
+  const spine = $(`#library [data-book="${p.id}"]`);
+  if (!spine || calm()) return;
+  spine.scrollIntoView({ block: 'nearest' });
+  const tmp = document.createElement('div'); tmp.innerHTML = coverHtml(p, st);
+  const d = document.createElement('div'); d.className = 'p-cover returning'; d.appendChild(tmp.querySelector('.cover'));
+  document.body.appendChild(d); spine.style.visibility = 'hidden';
+  await d.animate(flight(spine, d).reverse().map((f, i) => ({ ...f, offset: [0, .55, 1][i] })), { duration: 1000, delay: 150, easing: EASE, fill: 'both' }).finished;
+  d.remove(); spine.style.visibility = '';
+}
 function pullBook(spine, p, st) {
-  const from = spine.getBoundingClientRect();
   const tmp = document.createElement('div'); tmp.innerHTML = coverHtml(p, st);
   const d = document.createElement('dialog'); d.className = 'pulled';
   d.innerHTML = `<button class="icon-btn p-close" data-x="close" aria-label="Put the book back">✕</button>
@@ -206,18 +230,39 @@ function pullBook(spine, p, st) {
     <div class="p-spine"><button class="chip" data-x="spine">Upload spine</button>${p.spineImage ? '<button class="chip" data-x="unspine">Remove spine</button>' : ''}<small>Best size: 300 × 1200 px (1:4), PNG or JPG. Other shapes are center-cropped. Include the title in your art.</small></div></div>`;
   d.querySelector('.p-cover').appendChild(tmp.querySelector('.cover'));
   document.body.appendChild(d); d.showModal(); spine.style.visibility = 'hidden';
-  const cover = d.querySelector('.p-cover'), to = cover.getBoundingClientRect();
-  const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  if (!calm) cover.animate([{ transform: `translate(${from.left + from.width / 2 - to.left - to.width / 2}px, ${from.top + from.height / 2 - to.top - to.height / 2}px) scale(${from.height / to.height}) perspective(900px) rotateY(88deg)` }, { transform: 'none' }], { duration: 650, easing: 'cubic-bezier(.2,.75,.25,1)' });
+  const cover = d.querySelector('.p-cover'), panel = d.querySelector('.p-panel');
+  const fly = flight(spine, cover);
+  if (!calm()) { cover.animate(fly, { duration: 900, easing: EASE });
+    panel.animate([{ opacity: 0, transform: 'translateY(24px)' }, { opacity: 1, transform: 'none' }], { duration: 500, delay: 450, easing: EASE, fill: 'backwards' }); }
+  let busy = false;
   const shut = () => { d.close(); d.remove(); spine.style.visibility = ''; };
-  d.addEventListener('cancel', e => { e.preventDefault(); shut(); });
+  const putBack = async () => {
+    if (busy) return; busy = true;
+    if (!calm()) { panel.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 200, fill: 'forwards' });
+      await cover.animate(fly.slice().reverse().map((f, i) => ({ ...f, offset: [0, .45, 1][i] })), { duration: 750, easing: EASE, fill: 'forwards' }).finished; }
+    shut();
+  };
+  // the front cover swings open onto the pages, which then fill the screen
+  const openUp = async () => {
+    if (calm()) return;
+    const leaf = cover.firstElementChild, pages = Object.assign(document.createElement('div'), { className: 'p-pages' });
+    cover.prepend(pages);
+    panel.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 250, fill: 'forwards' });
+    await leaf.animate([{ transform: 'none' }, { transform: 'rotateY(-155deg)' }], { duration: 800, easing: 'cubic-bezier(.6,0,.3,1)', fill: 'forwards' }).finished;
+    const r = pages.getBoundingClientRect();
+    await pages.animate([{ transform: 'none' }, { transform: `translate(${innerWidth / 2 - r.left - r.width / 2}px, ${innerHeight / 2 - r.top - r.height / 2}px) scale(${innerWidth * 1.3 / r.width}, ${innerHeight * 1.3 / r.height})` }], { duration: 450, easing: 'ease-in', fill: 'forwards' }).finished;
+  };
+  d.addEventListener('cancel', e => { e.preventDefault(); putBack(); });
   d.onclick = async e => {
     const x = e.target.closest('[data-x]')?.dataset.x;
-    if (!x) { if (e.target === d) shut(); return; }
+    if (!x) { if (e.target === d) putBack(); return; }
     if (x === 'spine') return pickSpine(p, shut);
+    if (busy) return;
+    if (x === 'close') return putBack();
+    if (x === 'edit') { busy = true; await openUp(); }
     shut();
     if (x === 'unspine') { delete p.spineImage; return saveSpine(p); }
-    if (x === 'close') return;
+    state.returning = p.id;
     await openProject(p.id);
     if (x !== 'read' || state.project?.id !== p.id || $('#workspace').hidden) return;
     await openReader();
