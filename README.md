@@ -5,7 +5,7 @@
 **A private, offline writing studio that runs in your browser.**
 
 ![Status: Shipped](https://img.shields.io/badge/status-shipped-brightgreen)
-![Version 1.7.1](https://img.shields.io/badge/version-1.7.1-2a7865)
+![Version 2.0](https://img.shields.io/badge/version-1.7.1-2a7865)
 ![Platform: Web and installable](https://img.shields.io/badge/platform-web%20%2B%20installable-blue)
 ![Works offline](https://img.shields.io/badge/works-offline-86cdb9)
 
@@ -105,3 +105,4 @@ Shipped.
 ## Credits / License
 
 Made by [direkjames](https://github.com/direkjames). See [LICENSE](LICENSE).
+Fork made by Kageseirelle.
