@@ -4,7 +4,7 @@ import { COVERS, buildTree, flatScenes, newProjectRecord, newChapter, newScene, 
 import * as stats from './stats.js';
 import * as sound from './sound.js';
 import { book3d, reversed, over, calm, EASE } from './anim.js';
-import { appearanceButton } from './appearance.js';
+import { appearanceButton, openThemes } from './appearance.js';
 import { libraryScene } from './scene.js';
 import { initReader, openReader, closeReader } from './reader.js';
 import { initBoard, renderBoard, renderOutline, sceneDetails, labelMenu } from './board.js';
@@ -65,14 +65,11 @@ function applySettings() {
 const DARK_THEMES = ['library', 'dark', 'midnight', 'sepia', 'oled'];
 const THEMES = [['jirai', 'Jirai Kei', '#f6c9d6', '#ffe9ef', '#17101a'], ['coquette', 'Coquette', '#fbeaee', '#fff8f6', '#a8436a'], ['library', 'Cozy Library', '#1d130e', '#2b1d14', '#d8a84e'], ['light', 'Paper', '#eff0ec', '#fafbf8', '#2a7865'], ['dark', 'Ink', '#0d1017', '#151a24', '#86cdb9'], ['midnight', 'Midnight', '#0b1020', '#141c36', '#8fb4ff'], ['sepia', 'Sepia Night', '#17120d', '#241c14', '#e0a95a'], ['oled', 'OLED Black', '#000000', '#0c0c0c', '#86cdb9'], ['system', 'Match device', '#eff0ec', '#0d1017', '#2a7865']];
 const isDark = () => DARK_THEMES.includes(settings.theme) || (settings.theme === 'system' && matchMedia('(prefers-color-scheme: dark)').matches);
-function toggleTheme() {
-  document.documentElement.classList.add('theme-fade');
-  if (DARK_THEMES.includes(settings.theme)) settings.darkTheme = settings.theme;
-  else if (settings.theme !== 'system') settings.lightTheme = settings.theme;
-  settings.theme = isDark() ? (settings.lightTheme || 'light') : (settings.darkTheme || 'dark');
-  saveSettings(); haptic(6);
-  setTimeout(() => document.documentElement.classList.remove('theme-fade'), 500);
-}
+const themeHooks = { list: THEMES, current: () => settings.theme, pick: async k => {
+  settings.theme = k; if (DARK_THEMES.includes(k)) settings.darkTheme = k;
+  await saveSettings(); applySettings();
+} };
+function toggleTheme() { openThemes(themeHooks); }
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => applySettings());
 async function saveSettings() { await db.setMeta('settings', settings); applySettings(); }
 
@@ -165,7 +162,7 @@ async function renderLibrary() {
     const i = projects.findIndex(p => p.id === state.returning); state.returning = null;
     if (i >= 0) requestAnimationFrame(() => reshelve(projects[i], pstats[i]));
   }
-  appearanceButton($('.lib-hero-actions', lib));
+  appearanceButton($('.lib-hero-actions', lib), themeHooks);
   applySettings();
   lib.onclick = async e => {
     const b = e.target.closest('[data-act], [data-book], [data-open], [data-series], [data-series-add]');
@@ -205,6 +202,9 @@ function spineHtml(p, st) {
 function makeBook(spine, p, st) {
   const tmp = document.createElement('div'); tmp.innerHTML = coverHtml(p, st);
   const book = book3d(spine, tmp.querySelector('.cover'), (COVERS[p.cover % COVERS.length] || COVERS[0]).bg);
+  const tint = c => book.style.setProperty('--inner', `color-mix(in srgb, ${c} 75%, #fff)`);
+  tint((COVERS[p.cover % COVERS.length] || COVERS[0]).bg);
+  if (p.coverImage) { const img = new Image(); img.onload = () => { const x = Object.assign(document.createElement('canvas'), { width: 1, height: 1 }).getContext('2d'); x.drawImage(img, 0, 0, 1, 1); const [r, g, b] = x.getImageData(0, 0, 1, 1).data; tint(`rgb(${r},${g},${b})`); }; img.src = p.coverImage; }
   if (p.backImage) book.querySelector('.b3-back').style.backgroundImage = `url('${p.backImage}')`;
   return book;
 }
@@ -214,8 +214,8 @@ async function swing(book, open, st2) {
   book.classList.add('open');
   const front = book.querySelector('.b3-front');
   const turn = (a, b, easing) => front.animate([a, b].map(d => ({ transform: `translateZ(calc(var(--T) / 2)) rotateY(${d}deg)` })), { duration: 480, easing, fill: 'forwards' }).finished;
-  if (open) { await turn(0, -90, 'ease-in'); if (st2) st2.style.zIndex = 60; await turn(-90, -165, 'ease-out'); }
-  else { await turn(-165, -90, 'ease-in'); if (st2) st2.style.zIndex = 70; await turn(-90, 0, 'ease-out'); }
+  if (open) { await turn(0, -90, 'ease-in'); if (st2) st2.style.zIndex = 60; front.classList.add('inside'); await turn(-90, -165, 'ease-out'); }
+  else { await turn(-165, -90, 'ease-in'); if (st2) st2.style.zIndex = 70; front.classList.remove('inside'); await turn(-90, 0, 'ease-out'); }
 }
 function pullBook(spine, p, st) {
   const d = document.createElement('dialog'); d.className = 'pulled';
@@ -288,9 +288,12 @@ function pullBook(spine, p, st) {
     await openReader();
     if (st2) {
       await swing(book, true);
+      const r = book.getBoundingClientRect(), flat = st2.appendChild(document.createElement('div'));
+      flat.className = 'flipper';
+      flat.style.cssText = `left:${r.left}px;top:${r.top + 4}px;width:${r.width - 6}px;height:${r.height - 8}px`;
       await Promise.all(Array.from({ length: 7 }, (_, i) => {
-        const leaf = book.appendChild(Object.assign(document.createElement('div'), { className: 'f leaf' }));
-        return leaf.animate([{ transform: 'translateZ(calc(var(--T) / 2)) rotateY(0deg)' }, { transform: `translateZ(calc(var(--T) / 2)) rotateY(${-164 + i}deg)` }], { duration: 420, delay: i * 130, easing: 'ease-in-out', fill: 'forwards' }).finished;
+        const leaf = flat.appendChild(Object.assign(document.createElement('div'), { className: 'leaf' }));
+        return leaf.animate([{ transform: 'rotateY(0deg)' }, { transform: 'rotateY(-180deg)' }], { duration: 480, delay: i * 140, easing: 'ease-in-out', fill: 'forwards' }).finished;
       }));
       await st2.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 500, fill: 'forwards' }).finished; st2.remove();
     }
@@ -309,17 +312,19 @@ document.addEventListener('click', async e => {
   const p = state.project, ws = $('#workspace'), lib = $('#library');
   try {
     await saveNow();
-    state.returning = p.id;
-    lib.hidden = false; await renderLibrary.shelfOnly(p.id);
+    ws.classList.add('flying');
+    state.returning = null;
+    lib.hidden = false; await renderLibrary.shelfOnly();
+    const stats4p = await projectStats(p.id);
     const spine = $(`#library [data-book="${p.id}"]`);
     if (spine) {
-      const book = makeBook(spine, p, await projectStats(p.id)), st2 = stage(book);
+      const book = makeBook(spine, p, stats4p), st2 = stage(book);
       Object.assign(book.style, { position: 'absolute', left: (innerWidth - parseFloat(book.style.width)) / 2 + 'px', top: (innerHeight - parseFloat(book.style.height)) / 2 + 'px' });
       const box = book.getBoundingClientRect();
       book.classList.add('no-page');
       book.classList.add('open'); st2.style.zIndex = 60;
+      book.querySelector('.b3-front').classList.add('inside');
       book.querySelector('.b3-front').animate([{ transform: 'translateZ(calc(var(--T) / 2)) rotateY(-165deg)' }], { duration: 1, fill: 'forwards' });
-      ws.classList.add('flying');
       await ws.animate([{ transform: 'none' }, { transform: `${over(box)}` }], { duration: 850, easing: EASE, fill: 'forwards' }).finished;
       await swing(book, false, st2);
       book.classList.remove('open'); book.querySelector('.b3-front').getAnimations().forEach(a => a.cancel());
@@ -327,7 +332,8 @@ document.addEventListener('click', async e => {
       state.ghost = st2;
     }
   } finally {
-    folding = 'go'; await goLibrary(); folding = false;
+    folding = 'go'; await goLibrary(true); folding = false;
+    reshelve(p, await projectStats(p.id));
     ws.getAnimations().forEach(a => a.cancel()); ws.classList.remove('flying'); ws.style.opacity = '';
   }
 }, true);
@@ -1072,11 +1078,11 @@ function changed() {
   state.dirty = true; setSaveState(false); saveSoon(); countSoon(); refreshNamesSoon(); revise.onEditorInput();
 }
 
-async function goLibrary() {
+async function goLibrary(quiet) {
   closeReader(); await saveNow(); revise.stopSpeech(); revise.closePanel(); sp.hideSuggest();
   $('#workspace').hidden = true; $('#library').hidden = false; document.body.classList.remove('binder-open'); setFocusMode(false);
   state.project = null; delete document.body.dataset.mode; delete document.body.dataset.view;
-  return renderLibrary();
+  return quiet || renderLibrary();
 }
 
 // ---------- Project encryption ----------

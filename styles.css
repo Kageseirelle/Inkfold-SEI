@@ -1934,7 +1934,6 @@ body.reading { overflow: hidden; }
 .book3d .b3-front, .book3d .b3-back, .book3d .b3-page { inset: 0; }
 .book3d .b3-front { transform: translateZ(calc(var(--T) / 2)); transform-origin: left center; transform-style: preserve-3d; }
 .book3d .b3-front .cover { width: 100%; height: 100%; aspect-ratio: auto; transform: none; }
-.book3d .b3-front::after { content: ''; position: absolute; inset: 0; background: #efe2cc; transform: rotateY(180deg) translateZ(1px); backface-visibility: hidden; border-radius: 4px; }
 .book3d .b3-back { background: var(--c); transform: translateZ(calc(var(--T) / -2)) rotateY(180deg); border-radius: 4px; }
 .book3d .b3-page { background: #fffaf0; transform: translateZ(calc(var(--T) / 2 - 2px)); box-shadow: inset 14px 0 18px -12px rgba(0,0,0,.4); }
 .book3d .b3-fore, .book3d .b3-top { background: repeating-linear-gradient(90deg, #f6ecd8 0 2px, #cdbd9d 2px 3px); }
@@ -1957,7 +1956,7 @@ body.reading { overflow: hidden; }
 [data-theme="jirai"] :is(.welcome .wb-main, .p-panel, .wb-stats) { position: relative; border: 2px solid #17101a; }
 [data-theme="jirai"] :is(.welcome .wb-main, .p-panel, .wb-stats)::after { content: ''; position: absolute; right: -14px; top: -20px; width: 52px; height: 42px; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 80 64' fill='%2317101a'%3E%3Cpath d='M35 22C24 2 2 2 4 20s18 16 31 6zM45 22C56 2 78 2 76 20s-18 16-31 6zM36 28C30 44 22 50 16 60l11-3 3 7c6-12 10-22 12-34zM44 28c6 16 14 22 20 32l-11-3-3 7c-6-12-10-22-12-34z'/%3E%3Crect x='33' y='17' width='14' height='15' rx='5'/%3E%3Cpath d='M40 31c-4-6-11 1 0 8 11-7 4-14 0-8z' fill='%23ff8fb0' stroke='%23fff'/%3E%3C/svg%3E") center / contain no-repeat; }
 [data-theme="jirai"] :is(.btn, .chip) { border: 1px solid #17101a; }
-.book3d:not(.open) .b3-page, .book3d.no-page .b3-page, .book3d:not(.open) .b3-front::after { visibility: hidden; }
+.book3d:not(.open) .b3-page, .book3d.no-page .b3-page { visibility: hidden; }
 .book3d.no-page :is(.b3-back, .b3-fore, .b3-top, .b3-side) { visibility: hidden; }
 
 /* encased bookcase: every row is 266px with its own plank, growing downwards */
@@ -1978,7 +1977,6 @@ body.reading { overflow: hidden; }
   --text: #fbe3ea; --text-2: #dfbac8; --muted: #a9808f; --accent: #f29ab8; --accent-strong: #ffb8cf; --accent-ink: #2a0f1c; --accent-soft: rgba(242,154,184,.16); --page: #22141f;
   color: var(--text); background: var(--bg) radial-gradient(rgba(242,154,184,.09) 1.5px, transparent 2px) 0 0 / 26px 26px; color-scheme: dark; }
 .stage.veil { background: rgba(15,8,6,.72); }
-.book3d .leaf { inset: 3px 6px; background: linear-gradient(90deg, #e9ddc6, #fffaf0 18%); transform-origin: left center; border-radius: 2px 8px 8px 2px; box-shadow: 0 0 6px rgba(0,0,0,.18); }
 
 .pulled .book3d { cursor: grab; touch-action: none; user-select: none; }
 .pulled .book3d:active { cursor: grabbing; }
@@ -1998,3 +1996,22 @@ body.reading { overflow: hidden; }
 [data-backdrop] body { background: transparent; }
 [data-backdrop] .scene { display: none !important; }
 [data-backdrop] .lib-hero { background: color-mix(in srgb, var(--surface) 82%, transparent); padding: 14px 18px; border-radius: var(--radius); }
+
+/* solid, gap-free 3D book */
+.book3d .b3-front { background: var(--c); border-radius: 2px; }
+.book3d .cover { background-color: var(--c) !important; border-radius: 2px !important; opacity: 1; }
+.book3d .b3-front.inside { background: var(--inner); box-shadow: inset -10px 0 16px -10px rgba(0,0,0,.45); }
+.book3d .b3-front.inside > * { visibility: hidden; }
+.book3d .b3-back { background-color: var(--c); border-radius: 2px; }
+.book3d .b3-fore { top: 0; bottom: 0; left: calc(var(--W) - var(--T) / 2 - 1px); }
+.book3d .b3-top { left: 0; right: 0; top: calc(var(--T) / -2); }
+.book3d .b3-bottom { left: 0; right: 0; bottom: calc(var(--T) / -2); }
+.book3d .side .spine, .book3d .b3-side .spine { background-color: var(--c) !important; border-radius: 0; }
+.flipper { position: absolute; perspective: 1400px; }
+.flipper .leaf { position: absolute; inset: 0; transform-origin: left center; border-radius: 2px 8px 8px 2px; background: linear-gradient(90deg, #e9ddc6, #fffaf0 18%); box-shadow: 0 0 6px rgba(0,0,0,.18); }
+#library [data-act="theme"], .group:has(> * #st-theme), .group:has(#st-theme) { display: none; }
+.themes .chip i { display: inline-block; width: 14px; height: 14px; border-radius: 50%; margin-right: 6px; }
+.themes .chip.on { outline: 2px solid var(--accent); }
+.look { max-height: 90dvh; overflow: auto; }
+/* faces turned away are never drawn, so nothing can show through */
+.book3d:not(.open) .f, .book3d:not(.open) .f .cover, .book3d:not(.open) .f .spine { backface-visibility: hidden; }
