@@ -1,0 +1,70 @@
+# Builds the Windows installer for Inkfold. Put this file at .github/workflows/desktop.yml
+name: Build desktop app
+on:
+  workflow_dispatch:
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: lts/*
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Create the desktop wrapper
+        shell: bash
+        run: |
+          mkdir -p dist src-tauri/src
+          # copy the web app (sw.js is left out: the desktop app already works offline)
+          cp -r index.html styles.css manifest.webmanifest js icons dist/
+          if [ -d sounds ]; then cp -r sounds dist/; fi
+          cat > src-tauri/Cargo.toml <<'END'
+          [package]
+          name = "inkfold"
+          version = "2.0.0"
+          edition = "2021"
+
+          [build-dependencies]
+          tauri-build = { version = "2", features = [] }
+
+          [dependencies]
+          tauri = { version = "2", features = [] }
+          END
+          printf 'fn main() {\n    tauri_build::build()\n}\n' > src-tauri/build.rs
+          cat > src-tauri/src/main.rs <<'END'
+          #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+          fn main() {
+              tauri::Builder::default()
+                  .run(tauri::generate_context!())
+                  .expect("could not start Inkfold");
+          }
+          END
+          cat > src-tauri/tauri.conf.json <<'END'
+          {
+            "$schema": "https://schema.tauri.app/config/2",
+            "productName": "Inkfold",
+            "mainBinaryName": "Inkfold",
+            "version": "2.0.0",
+            "identifier": "com.inkfold.desktop",
+            "build": { "frontendDist": "../dist" },
+            "app": {
+              "windows": [{ "title": "Inkfold", "width": 1200, "height": 800, "dragDropEnabled": false }],
+              "security": { "csp": null }
+            },
+            "bundle": {
+              "active": true,
+              "targets": ["nsis"],
+              "icon": ["icons/32x32.png", "icons/128x128.png", "icons/icon.ico"]
+            }
+          }
+          END
+      - name: Build the installer
+        shell: bash
+        run: |
+          npx --yes @tauri-apps/cli@2 icon icons/icon-512.png
+          npx --yes @tauri-apps/cli@2 build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Inkfold-Windows-installer
+          path: src-tauri/target/release/bundle/nsis/*.exe
+          if-no-files-found: error
