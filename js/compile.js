@@ -151,7 +151,7 @@ function toMarkdown(p, chapters, o) {
   if (p.subtitle) md += `\n*${p.subtitle}*\n`;
   if (p.author) md += `\nby ${p.author}\n`;
   chapters.forEach((c, ci) => {
-    const [a, b] = chapterLines(ci, c.title, o.chapterStyle, o.term);
+    const [a, b] = chapterLines((c.no || ci + 1) - 1, c.title, o.chapterStyle, o.term);
     md += `\n\n## ${[a, b].filter(Boolean).join(': ')}\n`;
     c.scenes.forEach((s, si) => {
       if (o.sceneTitles) md += `\n### ${s.title}\n`; else if (si > 0) md += `\n${sepText(o.sep) || '&nbsp;'}\n`;
@@ -203,7 +203,7 @@ async function toDocx(p, chapters, o) {
   }
   let firstChapter = true;
   chapters.forEach((c, ci) => {
-    const [a, b] = chapterLines(ci, c.title, o.chapterStyle, o.term);
+    const [a, b] = chapterLines((c.no || ci + 1) - 1, c.title, o.chapterStyle, o.term);
     const brk = o.titlePage === 'none' && firstChapter ? '' : '<w:pageBreakBefore/>';
     if (a) body += wP('ChapterNumber', wRuns(R(a)), brk);
     if (b) body += wP('Heading1', wRuns(R(b)), a ? '' : brk);
@@ -347,7 +347,7 @@ async function toPdf(p, chapters, o) {
   chapters.forEach((c, ci) => {
     if (!firstPage) newPage(); firstPage = false;
     y = M + H * 0.18;
-    const [a, b] = chapterLines(ci, c.title, o.chapterStyle, o.term);
+    const [a, b] = chapterLines((c.no || ci + 1) - 1, c.title, o.chapterStyle, o.term);
     if (a) { center(a, o.titlePage === 'manuscript' ? size : size * 0.85, 'normal', y, o.titlePage === 'manuscript' ? 0 : 2); y += size * 2.4; }
     if (b) { center(b, o.titlePage === 'manuscript' ? size : size * 1.8, 'normal', y); y += size * 4; }
     c.scenes.forEach((s, si) => {
@@ -422,7 +422,7 @@ figure.pic{margin:1.2em 0;text-align:center;text-indent:0}figure.pic img{max-wid
   zip.file('OEBPS/title.xhtml', xh(p.title, `<section class="title-page" epub:type="titlepage"><h1>${x(p.title)}</h1>${p.subtitle ? `<p class="sub">${x(p.subtitle)}</p>` : ''}${p.author ? `<p class="by">${x(p.author)}</p>` : ''}</section>`));
   manifest.push('<item id="title" href="title.xhtml" media-type="application/xhtml+xml"/>'); spine.push('<itemref idref="title"/>');
   chapters.forEach((c, ci) => {
-    const [a, b] = chapterLines(ci, c.title, o.chapterStyle, o.term);
+    const [a, b] = chapterLines((c.no || ci + 1) - 1, c.title, o.chapterStyle, o.term);
     let html = `<section epub:type="chapter">${a ? `<p class="ch-num">${x(a)}</p>` : ''}<h1>${x(b || a || c.title)}</h1>`;
     c.scenes.forEach((s, si) => {
       if (o.sceneTitles) html += `<h2>${x(s.title)}</h2>`; else if (si > 0) html += `<p class="sep">${x(sepText(o.sep)) || '&#160;'}</p>`;

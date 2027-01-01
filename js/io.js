@@ -205,7 +205,7 @@ async function buildDocx(project, chapters, opts) {
   if (project.subtitle) body += wP('Subtitle', wRuns([{ text: project.subtitle }]));
   if (project.author) body += wP('Author', wRuns([{ text: 'by ' + project.author }]));
   chapters.forEach((c, ci) => {
-    body += wP('ChapterNumber', wRuns([{ text: `Chapter ${ci + 1}` }]));
+    body += wP('ChapterNumber', wRuns([{ text: c.no === 0 ? '' : `Chapter ${c.no ?? ci + 1}` }]));
     body += wP('Heading1', wRuns([{ text: c.title }]));
     c.scenes.forEach((s, si) => {
       if (opts.sceneTitles) body += wP('Heading2', wRuns([{ text: s.title }]));
@@ -300,7 +300,7 @@ async function buildPdf(project, chapters, opts) {
   if (project.author) center(('by ' + project.author).toUpperCase(), 10, 'normal', H * 0.38 + 68, 1.5);
   chapters.forEach((c, ci) => {
     newPage(); y = M + 110;
-    center(`CHAPTER ${ci + 1}`, 9.5, 'normal', y, 2); y += 30;
+    center(c.no === 0 ? '' : `CHAPTER ${c.no ?? ci + 1}`, 9.5, 'normal', y, 2); y += 30;
     center(c.title, 22, 'normal', y); y += 56;
     c.scenes.forEach((s, si) => {
       let first = true;

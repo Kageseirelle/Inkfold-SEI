@@ -194,6 +194,8 @@ async function renderLibrary() {
 }
 
 // ---------- Bookshelf ----------
+// about 275 words to a page
+const thickness = st => Math.round(Math.max(28, Math.min(84, 26 + st.words / 275 / 6)));
 function spineHtml(p, st, asSpine) {
   if (!asSpine && settings.shelfView === 'covers') {
     const tmp = document.createElement('div'); tmp.innerHTML = coverHtml(p, st);
@@ -201,8 +203,8 @@ function spineHtml(p, st, asSpine) {
   }
   const c = COVERS[p.cover % COVERS.length] || COVERS[0];
   const h = 190 + [...p.id].reduce((n, ch) => n + ch.charCodeAt(0), 0) % 40;
-  const w = Math.min(68, 40 + Math.round(st.words / 3000));
-  if (p.spineImage) return `<button class="spine has-img" data-book="${p.id}" style="background-image:url('${p.spineImage}')" aria-label="${esc(p.title)}" title="${esc(p.title)}"></button>`;
+  const w = thickness(st);
+  if (p.spineImage) return `<button class="spine has-img" data-book="${p.id}" style="width:${thickness(st)}px;background-image:url('${p.spineImage}')" aria-label="${esc(p.title)}" title="${esc(p.title)}"></button>`;
   return `<button class="spine" data-book="${p.id}" style="--h:${h}px;--cbg:${c.bg};--cfg:${c.fg};height:${h}px;width:${w}px" aria-label="${esc(p.title)}" title="${esc(p.title)}">
     <span class="sp-title">${esc(p.title)}</span>${p.enc ? icon('lock') : ''}<span class="sp-author">${esc(p.author || '')}</span></button>`;
 }
@@ -302,40 +304,49 @@ function pullBook(spine, p, st) {
       const watch = new MutationObserver(() => { if (!document.body.classList.contains('reading')) { watch.disconnect(); goLibrary(); } });
       return watch.observe(document.body, { attributes: true, attributeFilter: ['class'] });
     }
-    const st2 = stage(book); st2.classList.add('veil'); st2.style.perspective = 'none';
+    const st2 = stage(book); st2.classList.add('veil');
     Object.assign(book.style, { position: 'absolute', left: box.left + 'px', top: box.top + 'px' });
     document.body.classList.add('previewing', 'rd-wait');
     await openProject(p.id);
     if (state.project?.id !== p.id) { st2.remove(); return document.body.classList.remove('previewing', 'rd-wait'); }
     await openReader();
     const rd = $('.rd');
-    await swing(book, true, null, true);
-    const r = book.getBoundingClientRect(), flat = st2.appendChild(document.createElement('div'));
+    // the book's own words appear on the turning pages
+    const words = state.items.filter(i => i.type === 'scene' && !i.deleted).map(i => String(i.content || '').replace(/<[^>]+>/g, ' ')).join(' ').replace(/&nbsp;/g, ' ').split(/\s+/).filter(Boolean);
+    const text = n => esc(words.length ? Array.from({ length: 90 }, (_, k) => words[(n * 60 + k) % words.length]).join(' ') : '');
+    await swing(book, true, st2);
+    const under = book.querySelector('.b3-page'); under.classList.add('inked'); under.innerHTML = text(7);
+    const r = under.getBoundingClientRect(), flat = document.body.appendChild(document.createElement('div'));
     flat.className = 'flipper';
-    flat.style.cssText = `left:${r.left}px;top:${r.top}px;width:${r.width}px;height:${r.height}px`;
-    await Promise.all(Array.from({ length: 6 }, (_, i) => {
-      const leaf = flat.appendChild(Object.assign(document.createElement('div'), { className: 'leaf' }));
-      return leaf.animate([{ transform: 'scaleX(1)' }, { transform: 'scaleX(0)', filter: 'brightness(.86)' }, { transform: 'scaleX(-1)' }], { duration: 440, delay: i * 120, easing: 'ease-in-out', fill: 'forwards' }).finished;
-    }));
-    // the page you left off on appears inside the book, then fills the screen
+    flat.style.cssText = `left:${r.left}px;top:${r.top}px;width:${r.width}px;height:${r.height}px;z-index:64`;
+    const sheet = (cls, n) => { const d = flat.appendChild(document.createElement('div')); d.className = 'leaf inked ' + cls; d.innerHTML = text(n); return d; };
+    const turns = [];
+    for (let i = 0; i < 6; i++) {
+      const top = sheet('', i); top.style.zIndex = 10 - i;
+      turns.push((async () => {
+        await top.animate([{ transform: 'scaleX(1)' }, { transform: 'scaleX(0)', filter: 'brightness(.85)' }], { duration: 260, delay: i * 170, easing: 'ease-in', fill: 'forwards' }).finished;
+        const left = sheet('turned', i + 3); left.style.zIndex = 20 + i;
+        await left.animate([{ transform: 'scaleX(0)', filter: 'brightness(.85)' }, { transform: 'scaleX(1)' }], { duration: 260, easing: 'ease-out', fill: 'both' }).finished;
+      })());
+    }
+    await Promise.all(turns);
+    // the preview comes up out of the page, then fills the screen
     rd.classList.add('booked'); rd.style.transform = over(r);
-    document.body.classList.remove('rd-wait'); flat.remove();
-    await new Promise(done => setTimeout(done, 450));
+    document.body.classList.remove('rd-wait');
+    await rd.animate([{ opacity: 0, transform: over(r) }, { opacity: 1, transform: over(r) }], { duration: 420 }).finished;
     await rd.animate([{ transform: over(r) }, { transform: 'none' }], { duration: 750, easing: EASE, fill: 'forwards' }).finished;
-    rd.style.transform = ''; rd.getAnimations().forEach(a => a.cancel()); st2.remove();
+    rd.style.transform = ''; rd.getAnimations().forEach(a => a.cancel()); flat.remove(); st2.remove();
     closeReader.animate = async (root, finish) => {
+      // one motion: the screen folds in towards the spine and comes down as the front cover
       const back = stage(book); back.classList.add('veil'); back.style.perspective = 'none'; back.style.zIndex = 60;
-      Object.assign(book.style, { position: 'absolute', left: (innerWidth - parseFloat(book.style.width)) / 2 + 'px', top: (innerHeight - parseFloat(book.style.height)) / 2 + 'px' });
-      const page = book.getBoundingClientRect();
-      const inner = book.querySelector('.b3-front'); inner.getAnimations().forEach(a => a.cancel());
-      book.classList.add('open', 'no-page'); inner.classList.add('inside'); inner.animate([{ transform: 'translateZ(calc(var(--T) / 2)) scaleX(-1)' }], { duration: 1, fill: 'forwards' });
+      Object.assign(book.style, { position: 'absolute', left: (innerWidth - parseFloat(book.style.width)) / 2 + 'px', top: (innerHeight - parseFloat(book.style.height)) / 2 + 'px', visibility: 'hidden' });
+      const page = book.getBoundingClientRect(), cover = book.querySelector('.b3-front');
+      cover.getAnimations().forEach(a => a.cancel()); cover.classList.remove('inside'); book.classList.remove('open');
       root.classList.add('booked');
-      await root.animate([{ transform: 'none' }, { transform: over(page) }], { duration: 800, easing: EASE, fill: 'forwards' }).finished;
-      book.classList.remove('no-page'); back.style.zIndex = 1000; root.style.visibility = 'hidden';
-      await inner.animate([{ transform: 'translateZ(calc(var(--T) / 2)) scaleX(-1)' }, { transform: 'translateZ(calc(var(--T) / 2)) scaleX(0)' }], { duration: 420, fill: 'forwards' }).finished;
-      inner.classList.remove('inside');
-      await inner.animate([{ transform: 'translateZ(calc(var(--T) / 2)) scaleX(0)' }, { transform: 'translateZ(calc(var(--T) / 2)) scaleX(1)' }], { duration: 420, fill: 'forwards' }).finished;
-      inner.getAnimations().forEach(a => a.cancel()); book.classList.remove('open');
+      await root.animate([{ transform: 'none' }, { transform: `translate(${page.left}px, ${page.top}px) scale(.002, ${page.height / innerHeight})`, filter: 'brightness(.6)' }], { duration: 620, easing: 'cubic-bezier(.55,0,.85,.45)', fill: 'forwards' }).finished;
+      root.style.visibility = 'hidden'; back.style.zIndex = 1000; book.style.visibility = ''; book.classList.add('only-front');
+      await cover.animate([{ transform: 'translateZ(calc(var(--T) / 2)) scaleX(0)', filter: 'brightness(.6)' }, { transform: 'translateZ(calc(var(--T) / 2)) scaleX(1)' }], { duration: 430, easing: 'cubic-bezier(.15,.55,.4,1)' }).finished;
+      book.classList.remove('only-front');
       finish();
       back.classList.remove('veil'); state.ghost = back; state.returning = p.id;
       await goLibrary();
@@ -710,6 +721,7 @@ async function openProject(id, sceneId) {
   await db.setMeta('lastProject', id);
   $('#library').hidden = true;
   const ws = $('#workspace'); ws.hidden = false;
+  await renumberChapters();
   renderWorkspace();
   await loadScene(scene.id);
   await setView(await db.meta('view:' + id, 'write'), { save: false });
@@ -861,6 +873,15 @@ function renderProjectHead() {
 }
 
 const isExtra = c => /^(prologue|epilogue)$/i.test((c.title || '').trim());
+async function renumberChapters() {
+  const tree = buildTree(state.items).filter(c => c.id !== '__loose');
+  if (!tree.some(c => c.no === 0)) return;
+  for (const c of tree) {
+    const ch = state.items.find(i => i.id === c.id);
+    if (!c.no || !/^chapter\s+(\d+|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)$/i.test((ch.title || '').trim()) || ch.title === `Chapter ${c.no}`) continue;
+    ch.title = `Chapter ${c.no}`; touch(ch); await db.put('items', ch);
+  }
+}
 function renderBinder() {
   const tree = buildTree(state.items);
   const closed = new Set(JSON.parse(sessionStorage.getItem('closed:' + state.project.id) || '[]'));
@@ -968,7 +989,9 @@ function itemMenu(anchor, id) {
     const on = ch.title === name;
     items.push({ k: name, icon: 'book', label: on ? `Unmark ${name}` : `Mark as ${name}`, run: async () => {
       if (on) ch.title = ch.oldTitle || 'Untitled chapter'; else { if (!isExtra(ch)) ch.oldTitle = ch.title; ch.title = name; }
-      touch(ch); await db.put('items', ch); await reloadItems(); renderBinder();
+      touch(ch); await db.put('items', ch); await reloadItems();
+      if (on) for (const c of buildTree(state.items)) { const x = state.items.find(i => i.id === c.id); if (c.no && /^chapter\s+\w+$/i.test(x.title || '') && x.title !== `Chapter ${c.no}`) { x.title = `Chapter ${c.no}`; touch(x); await db.put('items', x); } }
+      await renumberChapters(); await reloadItems(); renderBinder(); renderProjectHead();
     } });
   });
   if (it.type === 'chapter') items.push({ k: 'add', icon: 'plus', label: 'New scene in chapter', run: () => addScene(id) });
@@ -1156,7 +1179,7 @@ function updateCrumbs() {
   const where = hasMap ? `<button class="k-when k-where ${sc.place && placeName(sc.place) ? 'set' : ''}" data-act="where" title="Where does it happen?">${icon('pin')}<span>${esc(placeName(sc.place) || 'Set place')}</span></button><button class="k-when k-cast" data-act="cast" title="Who’s in this scene (for journeys)">${icon('users')}<span class="tnum">${castCount(sc)}</span></button>` : '';
   const lead = mode === 'journal'
     ? `<span>${esc(ch ? ch.title : '')}</span><span class="k-dot"></span><button class="k-mood" data-act="mood" title="How was the day?">${sc.data && sc.data.mood ? moodFace(sc.data.mood, 18) + `<span>${MOODS[sc.data.mood - 1].name}</span>` : `${icon('plus')}<span>Mood</span>`}</button>${where}`
-    : `<span>${term.chapter} ${ci + 1}</span><span class="k-dot"></span><span>${term.scene} ${si + 1}</span>${(mode === 'novel' || mode === 'screenplay') ? `<button class="k-when" data-act="when" title="When does it happen?">${icon('clock')}<span>${esc(whenLabel(sc.when) || 'Set time')}</span></button>` : ''}${where}`;
+    : `<span>${(n => n === 0 ? esc(buildTree(state.items)[ci].title) : `${term.chapter} ${n}`)(buildTree(state.items)[ci]?.no ?? ci + 1)}</span><span class="k-dot"></span><span>${term.scene} ${si + 1}</span>${(mode === 'novel' || mode === 'screenplay') ? `<button class="k-when" data-act="when" title="When does it happen?">${icon('clock')}<span>${esc(whenLabel(sc.when) || 'Set time')}</span></button>` : ''}${where}`;
   $('#sceneKicker').innerHTML = (ch ? lead + (sc.conflictOf ? '<span class="k-dot"></span><span style="color:var(--warn)">Conflicted copy</span>' : '') : '')
     + `<span class="k-spacer"></span><button class="pill st-${st.id} k-pill" data-act="scene-status" title="Change status">${st.name}</button>${lb ? `<i class="lbl-dot" style="--lbl:${lb.color}"></i>` : ''}${state.scene.pov ? `<span class="k-pov">${esc(state.scene.pov)}</span>` : ''}<button class="k-more" data-act="scene-details" title="Scene details" aria-label="Scene details">${icon('more')}</button>`;
 }

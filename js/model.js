@@ -22,7 +22,7 @@ export function touch(rec) {
 
 const byOrder = (a, b) => (a.order - b.order) || (a.id < b.id ? -1 : 1);
 
-export function buildTree(items) {
+function buildRaw(items) {
   const live = items.filter(i => !i.deleted);
   const chapters = live.filter(i => i.type === 'chapter').sort(byOrder);
   const ids = new Set(chapters.map(c => c.id));
@@ -122,3 +122,9 @@ export const LABELS = [
 ];
 export const statusOf = it => STATUSES.find(s => s.id === (it.status || 'draft')) || STATUSES[1];
 export const labelOf = it => LABELS.find(l => l.id === it.label) || null;
+
+export function buildTree(items) {
+  const tree = buildRaw(items); let n = 0;
+  tree.forEach(c => { c.no = /^(prologue|epilogue)$/i.test((c.title || '').trim()) ? 0 : ++n; });
+  return tree;
+}

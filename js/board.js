@@ -14,7 +14,7 @@ export function renderBoard(root) {
   root.innerHTML = `<div class="board">${tree.map((c, ci) => `
     <section class="b-chapter" data-chapter="${c.id}">
       <header class="b-head">
-        <div class="b-title"><span class="eyebrow">Chapter ${ci + 1}</span><h3>${esc(c.title)}</h3></div>
+        <div class="b-title"><span class="eyebrow">${c.no === 0 ? '' : `Chapter ${c.no ?? ci + 1}`}</span><h3>${esc(c.title)}</h3></div>
         <span class="b-count tnum">${c.scenes.length} scene${c.scenes.length === 1 ? '' : 's'} · ${num(c.scenes.reduce((s, x) => s + (x.words || 0), 0))} words</span>
       </header>
       <div class="b-grid">
@@ -113,7 +113,7 @@ export function renderOutline(root) {
   root.innerHTML = `<div class="outline-wrap"><table class="outline">
     <thead><tr><th class="o-n">#</th><th>Scene</th><th>Status</th><th>POV</th>${hasPlace() ? '<th class="o-pl">Place</th>' : ''}<th class="o-c">Label</th><th class="o-w">Words</th><th class="o-t">Target</th><th class="o-syn">Synopsis</th><th class="o-c"></th></tr></thead>
     <tbody>${tree.map((c, ci) => `
-      <tr class="o-ch"><td colspan="${hasPlace() ? 10 : 9}"><div><span class="eyebrow">Chapter ${ci + 1}</span><b>${esc(c.title)}</b><span class="tnum">${num(c.scenes.reduce((s, x) => s + (x.words || 0), 0))} words</span></div></td></tr>
+      <tr class="o-ch"><td colspan="${hasPlace() ? 10 : 9}"><div><span class="eyebrow">${c.no === 0 ? '' : `Chapter ${c.no ?? ci + 1}`}</span><b>${esc(c.title)}</b><span class="tnum">${num(c.scenes.reduce((s, x) => s + (x.words || 0), 0))} words</span></div></td></tr>
       ${c.scenes.map((s, si) => rowHtml(s, si)).join('')}`).join('')}
     </tbody></table></div>`;
   root.onchange = async e => {
