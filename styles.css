@@ -2054,3 +2054,8 @@ body.reading { overflow: hidden; }
 .book3d .b3-page.inked { padding: 16px 14px; }
 .flipper .leaf.turned { left: -100%; transform-origin: right center; background: linear-gradient(270deg, #e9ddc6, #fffaf0 18%); }
 .book3d.only-front .f:not(.b3-front) { visibility: hidden; }
+
+.book3d.open { transform-style: flat; perspective: 1400px; }
+.book3d.open .b3-front { z-index: 5; }
+.book3d.open :is(.b3-back, .b3-side, .b3-fore, .b3-top, .b3-bottom) { visibility: hidden; }
+.book3d.open .b3-back { visibility: visible; transform: none; }

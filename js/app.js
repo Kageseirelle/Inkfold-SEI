@@ -195,7 +195,7 @@ async function renderLibrary() {
 
 // ---------- Bookshelf ----------
 // about 275 words to a page
-const thickness = st => Math.round(Math.max(28, Math.min(84, 26 + st.words / 275 / 6)));
+const thickness = st => Math.round(Math.min(120, 34 + st.words / 275 * .5));
 function spineHtml(p, st, asSpine) {
   if (!asSpine && settings.shelfView === 'covers') {
     const tmp = document.createElement('div'); tmp.innerHTML = coverHtml(p, st);
@@ -203,8 +203,8 @@ function spineHtml(p, st, asSpine) {
   }
   const c = COVERS[p.cover % COVERS.length] || COVERS[0];
   const h = 190 + [...p.id].reduce((n, ch) => n + ch.charCodeAt(0), 0) % 40;
-  const w = thickness(st);
-  if (p.spineImage) return `<button class="spine has-img" data-book="${p.id}" style="width:${thickness(st)}px;background-image:url('${p.spineImage}')" aria-label="${esc(p.title)}" title="${esc(p.title)}"></button>`;
+  const w = Math.round(thickness(st) * h / 330);
+  if (p.spineImage) return `<button class="spine has-img" data-book="${p.id}" style="width:${Math.round(thickness(st) * 240 / 330)}px;background-image:url('${p.spineImage}')" aria-label="${esc(p.title)}" title="${esc(p.title)}"></button>`;
   return `<button class="spine" data-book="${p.id}" style="--h:${h}px;--cbg:${c.bg};--cfg:${c.fg};height:${h}px;width:${w}px" aria-label="${esc(p.title)}" title="${esc(p.title)}">
     <span class="sp-title">${esc(p.title)}</span>${p.enc ? icon('lock') : ''}<span class="sp-author">${esc(p.author || '')}</span></button>`;
 }
